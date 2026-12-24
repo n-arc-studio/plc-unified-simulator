@@ -87,6 +87,38 @@ public class IntegrationTests : TestBase
     }
 
     [Fact]
+    public async Task OmronFINSProtocol_Should_Connect_And_Read_Write_Over_TCP()
+    {
+        // Arrange - FINS/TCP 接続確立と DM の読み書き往復を検証 (#19 の回帰テスト)
+        using var simulator = new OmronFINSSimulator();
+        await simulator.StartAsync(9070);
+
+        var protocol = new OmronFINSProtocol();
+        var connectResult = await protocol.ConnectAsync("127.0.0.1", 9070);
+        connectResult.Should().BeTrue("FINS/TCP の接続確立が成功するはず");
+
+        var address = new PLCAddress("DM", 300, 1);
+        var testValue = BitConverter.GetBytes((short)4321);
+
+        try
+        {
+            // Act - 値を書き込み
+            var writeResult = await protocol.WriteAsync(address, testValue);
+            writeResult.Should().BeTrue("FINS/TCP での書き込みが成功するはず");
+
+            // Act - 値を読み取り
+            var readResult = await protocol.ReadAsync(address);
+            readResult.Should().NotBeNull("FINS/TCP での読み取りが成功するはず");
+            readResult!.Data.Should().BeEquivalentTo(testValue);
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task MitsubishiMCSimulator_Should_Handle_Multiple_UDP_Clients_Concurrently()
     {
         // Arrange

@@ -51,7 +51,6 @@ public class OmronFINSSimulator : PLCSimulatorBase
     protected override async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
         using var stream = client.GetStream();
-        var buffer = new byte[1024];
 
         try
         {
@@ -64,10 +63,11 @@ public class OmronFINSSimulator : PLCSimulatorBase
 
             while (!cancellationToken.IsCancellationRequested && client.Connected)
             {
-                var bytesRead = await stream.ReadAsync(buffer, cancellationToken);
-                if (bytesRead == 0) break;
+                // Length フィールドに基づき 1 フレームを完全に読み取る（分割受信対応）
+                var frame = await ReadFinsTcpFrameAsync(stream, cancellationToken);
+                if (frame == null) break;
 
-                var response = ProcessFINSRequest(stream, buffer, bytesRead);
+                var response = ProcessFINSRequest(stream, frame, frame.Length);
                 if (response.Length > 0)
                 {
                     await stream.WriteAsync(response, cancellationToken);
@@ -91,28 +91,30 @@ public class OmronFINSSimulator : PLCSimulatorBase
     {
         try
         {
-            var buffer = new byte[20];
-            var bytesRead = await stream.ReadAsync(buffer, cancellationToken);
+            // 接続要求は 20 バイト固定。分割受信に備え完全に読み取る。
+            var buffer = await ReadExactlyAsync(stream, 20, cancellationToken);
 
-            if (bytesRead >= 20 &&
+            if (buffer != null &&
                 buffer[0] == 0x46 && buffer[1] == 0x49 &&
                 buffer[2] == 0x4E && buffer[3] == 0x53) // "FINS"
             {
-                var clientNodeAddress = buffer[19];
+                var clientNodeAddress = buffer[16]; // クライアントノードアドレス (byte 16)
 
                 lock (_clientNodes)
                 {
                     _clientNodes[stream] = clientNodeAddress;
                 }
 
-                // 接続応答
+                // FINS/TCP 接続応答 (24 バイト)
+                // FINS(4)+Length(0x10)+Command(0x01)+Error(0)+ClientNode(1)+ServerNode(1)+Reserved(2)+MaxFrame(4)
                 var response = new byte[]
                 {
                     0x46, 0x49, 0x4E, 0x53, // "FINS"
-                    0x00, 0x00, 0x00, 0x10, // Length
-                    0x00, 0x00, 0x00, 0x01, // Command
+                    0x00, 0x00, 0x00, 0x10, // Length = Command(4)+Error(4)+Data(8)
+                    0x00, 0x00, 0x00, 0x01, // Command = 0x00000001 (connection)
                     0x00, 0x00, 0x00, 0x00, // Error code (success)
-                    _nextNodeAddress, 0x00, 0x00, 0x00 // Server node address
+                    clientNodeAddress, _nextNodeAddress, 0x00, 0x00, // ClientNode, ServerNode, Reserved
+                    0x00, 0x00, 0x0A, 0x00  // Max FINS frame length = 2560
                 };
 
                 await stream.WriteAsync(response, cancellationToken);
@@ -127,6 +129,45 @@ public class OmronFINSSimulator : PLCSimulatorBase
             _logger.LogError(ex, "FINS接続処理中にエラーが発生しました");
             return false;
         }
+    }
+
+    /// <summary>
+    /// FINS/TCP フレームを Length フィールドに基づいて完全に読み取る（分割受信対応）。
+    /// </summary>
+    private static async Task<byte[]?> ReadFinsTcpFrameAsync(NetworkStream stream, CancellationToken cancellationToken = default)
+    {
+        var prefix = await ReadExactlyAsync(stream, 8, cancellationToken);
+        if (prefix == null || prefix.Length < 8) return null;
+
+        if (prefix[0] != 0x46 || prefix[1] != 0x49 || prefix[2] != 0x4E || prefix[3] != 0x53)
+            return null;
+
+        var length = (prefix[4] << 24) | (prefix[5] << 16) | (prefix[6] << 8) | prefix[7];
+        if (length <= 0 || length > 65535) return null;
+
+        var rest = await ReadExactlyAsync(stream, length, cancellationToken);
+        if (rest == null || rest.Length < length) return null;
+
+        var frame = new byte[8 + length];
+        Array.Copy(prefix, 0, frame, 0, 8);
+        Array.Copy(rest, 0, frame, 8, length);
+        return frame;
+    }
+
+    /// <summary>
+    /// NetworkStream から指定バイト数を完全に読み取る（分割受信対応）。
+    /// </summary>
+    private static async Task<byte[]?> ReadExactlyAsync(NetworkStream stream, int count, CancellationToken cancellationToken = default)
+    {
+        var buffer = new byte[count];
+        var total = 0;
+        while (total < count)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(total, count - total), cancellationToken);
+            if (n <= 0) break;
+            total += n;
+        }
+        return total == count ? buffer : null;
     }
 
     private byte[] ProcessFINSRequest(NetworkStream stream, byte[] request, int length)
@@ -256,7 +297,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
 
         // FINSヘッダ
         response.AddRange(new byte[] { 0x46, 0x49, 0x4E, 0x53 }); // "FINS"
-        response.AddRange(BitConverter.GetBytes(0x1A + data.Length).Reverse()); // Length (big endian)
+        response.AddRange(BitConverter.GetBytes(0x14 + data.Length).Reverse()); // Length = Command(4)+Error(4)+FINS応答ヘッダ(12)+data
         response.AddRange(BitConverter.GetBytes((uint)0x02).Reverse()); // Command (big endian)
         response.AddRange(BitConverter.GetBytes((uint)0x00).Reverse()); // Error code (big endian)
 
@@ -285,7 +326,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         return new byte[]
         {
             0x46, 0x49, 0x4E, 0x53, // "FINS"
-            0x00, 0x00, 0x00, 0x1A, // Length
+            0x00, 0x00, 0x00, 0x14, // Length = Command(4)+Error(4)+FINS応答ヘッダ(12)
             0x00, 0x00, 0x00, 0x02, // Command
             0x00, 0x00, 0x00, 0x00, // Error code
             0xC0, 0x00, 0x02,       // ICF, RSV, GCT
