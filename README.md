@@ -513,6 +513,20 @@ dotnet test --collect:"XPlat Code Coverage"
 - 🔄 ログ記録・モニタリング機能強化（計画中）
 - 🔄 GUIテーマ設定・カスタマイゼーション（計画中）
 
+### 対応予定のないプロトコル
+
+本シミュレータは国内現場で主流な三菱MC・オムロンFINSに注力するため、
+以下のプロトコルは**当面対応予定がありません**。
+
+| プロトコル | 対象ベンダ | 方針 | 理由 |
+| --- | --- | --- | --- |
+| S7comm | Siemens | 対応予定なし | 公式仕様がなくリバースエンジニアリング由来。実機／PLCSIMでの検証環境が無く、シミュレータの正しさを担保できない。新機種（S7-1200/1500）は OPC UA が正攻法。 |
+| EtherNet/IP（CIP） | Rockwell Automation | 対応予定なし | 北米で支配的だが国内需要が薄い。CIP はオブジェクト指向で複雑かつ実装コストが高い。新機種は OPC UA サーバ内蔵が進行中。 |
+
+Siemens・Rockwell 製 PLC に接続したい場合は、OPC UA 対応クライアントを介してください
+（OPC UA サポートは [#47](https://github.com/n-arc-studio/plc-unified-simulator/issues/47) で検討しています）。
+方針転換により対応が必要になった場合は、該当 issue（[#49](https://github.com/n-arc-studio/plc-unified-simulator/issues/49) / [#50](https://github.com/n-arc-studio/plc-unified-simulator/issues/50)）を再開してください。
+
 ## 注意事項
 
 - このシミュレータは開発・テスト目的で作成されており、実際の産業用途での使用には十分な検証が必要です
