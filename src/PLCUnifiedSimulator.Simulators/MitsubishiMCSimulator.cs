@@ -31,9 +31,9 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
         try
         {
             _logger.LogDebug("UDPパケット処理を開始します: {RemoteEndPoint}, データサイズ: {Size} bytes", remoteEndPoint, data.Length);
-            Console.WriteLine($"[MitsubishiMCSimulator] Received UDP packet: {BitConverter.ToString(data)}");
+            _logger.LogDebug("UDPパケット受信: {Data}", BitConverter.ToString(data));
             var response = ProcessMCRequest(data, data.Length);
-            Console.WriteLine($"[MitsubishiMCSimulator] Sending UDP response: {BitConverter.ToString(response)}");
+            _logger.LogDebug("UDPレスポンス生成: {Data}", BitConverter.ToString(response));
             if (response.Length > 0 && _udpListener != null)
             {
                 await _udpListener.SendAsync(response, remoteEndPoint);
@@ -93,7 +93,6 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
         {
             _logger.LogDebug("MC要求処理を開始します: データサイズ {Length} bytes", length);
             _logger.LogDebug("MC要求データ: {Data}", BitConverter.ToString(request, 0, Math.Min(length, request.Length)));
-            Console.WriteLine($"[MitsubishiMCSimulator] Processing MC request, command=0x{BitConverter.ToUInt16(request, 15):X4}");
 
             if (length < 21)
             {
@@ -193,7 +192,6 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
         try
         {
             _logger.LogDebug("MC書き込み要求処理を開始します: データサイズ {Length} bytes", length);
-            Console.WriteLine($"[MitsubishiMCSimulator] Processing write request, length={length}, dataOffset=21");
             // デバイス情報を取得
             var deviceAddress = BitConverter.ToInt32(request, 15) & 0xFFFFFF; // 3バイト
             var deviceCode = request[18];

@@ -44,7 +44,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS UDP パケット処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS UDP パケット処理中にエラーが発生しました");
         }
     }
 
@@ -58,7 +58,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
             // FINS接続確立
             if (!await HandleFINSConnection(stream, cancellationToken))
             {
-                Console.WriteLine("FINS接続確立に失敗しました。");
+                _logger.LogWarning("FINS接続確立に失敗しました");
                 return;
             }
 
@@ -76,7 +76,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINSクライアント処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINSクライアント処理中にエラーが発生しました");
         }
         finally
         {
@@ -116,7 +116,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
                 };
 
                 await stream.WriteAsync(response, cancellationToken);
-                Console.WriteLine($"FINSクライアント（ノード: {clientNodeAddress:X2}）が接続されました。");
+                _logger.LogInformation("FINSクライアント（ノード: {NodeAddress:X2}）が接続されました", clientNodeAddress);
                 return true;
             }
 
@@ -124,7 +124,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS接続処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS接続処理中にエラーが発生しました");
             return false;
         }
     }
@@ -155,7 +155,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS要求処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS要求処理中にエラーが発生しました");
             return CreateFINSErrorResponse(0x01, 0x03);
         }
     }
@@ -186,7 +186,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS読み取り処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS読み取り処理中にエラーが発生しました");
             return CreateFINSErrorResponse(0x01, 0x03);
         }
     }
@@ -220,7 +220,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS書き込み処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS書き込み処理中にエラーが発生しました");
             return CreateFINSErrorResponse(0x01, 0x03);
         }
     }
@@ -316,7 +316,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS UDP要求処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS UDP要求処理中にエラーが発生しました");
             return CreateFINSUdpErrorResponse(0x01, 0x03);
         }
     }
@@ -346,7 +346,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS UDP読み取り処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS UDP読み取り処理中にエラーが発生しました");
             return CreateFINSUdpErrorResponse(0x01, 0x03);
         }
     }
@@ -379,7 +379,7 @@ public class OmronFINSSimulator : PLCSimulatorBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"FINS UDP書き込み処理エラー: {ex.Message}");
+            _logger.LogError(ex, "FINS UDP書き込み処理中にエラーが発生しました");
             return CreateFINSUdpErrorResponse(0x01, 0x03);
         }
     }

@@ -122,12 +122,7 @@ public class OmronFINSProtocol : PLCProtocolBase
                 return new PLCData(address, data);
             }
 
-            // デバッグ情報: 無効なレスポンスを受信した場合の生データを出力
-            try
-            {
-                Console.WriteLine($"[OmronFINSProtocol] Invalid response ({bytesRead} bytes): {BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length))}");
-            }
-            catch { }
+            _logger.LogWarning("デバイス読み取りに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
 
             return null;
         }
@@ -165,12 +160,7 @@ public class OmronFINSProtocol : PLCProtocolBase
                 var success = IsValidFINSUdpResponse(response, bytesRead);
                 if (!success)
                 {
-                    // デバッグ情報: 無効なレスポンスを受信した場合の生データを出力
-                    try
-                    {
-                        Console.WriteLine($"[OmronFINSProtocol] Invalid response ({bytesRead} bytes): {BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length))}");
-                    }
-                    catch { }
+                    _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
                 }
                 return success;
             }

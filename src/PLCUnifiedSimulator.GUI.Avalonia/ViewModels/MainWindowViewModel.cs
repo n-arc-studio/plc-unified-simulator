@@ -175,8 +175,6 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private readonly Dictionary<MitsubishiPLCSeries, MitsubishiMCSimulator> _runningMitsubishiSimulators = new();
     private OmronFINSSimulator? _runningOmronSimulator;
-    // private readonly ILogger? _logger;
-    // private readonly IServiceProvider? _serviceProvider;
 
     private System.Timers.Timer? _autoRefreshTimer;
 

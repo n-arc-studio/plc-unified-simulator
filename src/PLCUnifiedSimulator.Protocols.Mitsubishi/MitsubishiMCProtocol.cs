@@ -133,13 +133,7 @@ public class MitsubishiMCProtocol : PLCProtocolBase
                 _logger.LogDebug("デバイス読み取りに成功しました: {DeviceType}{Address}, データサイズ: {DataSize} bytes", address.DeviceType, address.Address, data.Length);
                 return new PLCData(address, data);
             }
-            // デバッグ情報: 無効なレスポンスを受信した場合の生データを出力
-            try
-            {
-                Console.WriteLine($"[MitsubishiMCProtocol] Invalid response ({bytesRead} bytes): {BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length))}");
-            }
-            catch { }
-            _logger.LogWarning("デバイス読み取りに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address}", address.DeviceType, address.Address);
+            _logger.LogWarning("デバイス読み取りに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
             return null;
         }
         catch (NotSupportedException)
@@ -206,13 +200,7 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             }
             else
             {
-                _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address}", address.DeviceType, address.Address);
-                // デバッグ情報: 無効なレスポンスを受信した場合の生データを出力
-                try
-                {
-                    Console.WriteLine($"[MitsubishiMCProtocol] Invalid response ({bytesRead} bytes): {BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length))}");
-                }
-                catch { }
+                _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
             }
             return success;
         }
