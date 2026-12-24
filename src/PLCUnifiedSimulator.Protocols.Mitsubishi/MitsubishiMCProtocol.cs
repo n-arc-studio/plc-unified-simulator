@@ -111,8 +111,9 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             if (_stream != null)
             {
                 await _stream.WriteAsync(request, cancellationToken);
-                response = new byte[1024];
-                bytesRead = await _stream.ReadAsync(response, cancellationToken);
+                // TCP はストリームでありフレーム分割・結合が起きるため、ヘッダのデータ長から 1 フレーム分を揃えて読む (#24)
+                response = await ReadMcTcpFrameAsync(_stream, cancellationToken) ?? Array.Empty<byte>();
+                bytesRead = response.Length;
             }
             else if (_udpClient != null)
             {
@@ -177,8 +178,9 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             if (_stream != null)
             {
                 await _stream.WriteAsync(request, cancellationToken);
-                response = new byte[256];
-                bytesRead = await _stream.ReadAsync(response, cancellationToken);
+                // 応答をヘッダのデータ長から 1 フレーム分揃えて読む (#24)
+                response = await ReadMcTcpFrameAsync(_stream, cancellationToken) ?? Array.Empty<byte>();
+                bytesRead = response.Length;
             }
             else if (_udpClient != null)
             {
@@ -386,6 +388,62 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             Array.Copy(response, dataStart, data, 0, Math.Min(dataSize, length - dataStart));
         }
         return data;
+    }
+
+    /// <summary>
+    /// MC プロトコル（バイナリ）の TCP フレームを、ヘッダのデータ長フィールドから総長を計算して 1 フレーム分揃えて読み取る。
+    /// TCP のフレーム分割・結合（ストリーム性）に耐えるための処理 (#24)。
+    /// </summary>
+    /// <param name="stream">読み取り元のストリーム</param>
+    /// <param name="cancellationToken">取り消しトークン</param>
+    /// <returns>読み取った 1 フレーム。接続が切断された場合は null。</returns>
+    private static async Task<byte[]?> ReadMcTcpFrameAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        // MC バイナリフレーム: サブヘッダ(4) + 固定長(5) + データ長(2, オフセット9) = 11 バイトのヘッダ。
+        // データ長フィールドはヘッダ以降のバイト数を示すため、総長 = 11 + データ長。
+        const int HeaderSize = 11;
+
+        var header = await ReadExactlyAsync(stream, HeaderSize, cancellationToken);
+        if (header == null)
+        {
+            return null; // 接続クローズ
+        }
+
+        var dataLength = BitConverter.ToUInt16(header, 9);
+        var body = await ReadExactlyAsync(stream, dataLength, cancellationToken);
+        if (body == null)
+        {
+            return null; // 途中で切断
+        }
+
+        var frame = new byte[HeaderSize + dataLength];
+        Array.Copy(header, 0, frame, 0, HeaderSize);
+        Array.Copy(body, 0, frame, HeaderSize, dataLength);
+        return frame;
+    }
+
+    /// <summary>
+    /// ストリームから指定バイト数を揃えて読み取る。途中で切断された場合は null を返す (#24)。
+    /// </summary>
+    private static async Task<byte[]?> ReadExactlyAsync(Stream stream, int count, CancellationToken cancellationToken)
+    {
+        if (count == 0)
+        {
+            return Array.Empty<byte>();
+        }
+
+        var buffer = new byte[count];
+        var offset = 0;
+        while (offset < count)
+        {
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), cancellationToken);
+            if (bytesRead <= 0)
+            {
+                return null; // 接続クローズ
+            }
+            offset += bytesRead;
+        }
+        return buffer;
     }
 
     private (byte Code, string Name) GetDeviceInfo(string deviceType)

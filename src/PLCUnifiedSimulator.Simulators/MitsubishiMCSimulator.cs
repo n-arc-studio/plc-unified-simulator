@@ -53,7 +53,6 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
     protected override async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
         using var stream = client.GetStream();
-        var buffer = new byte[1024];
         var remoteEndPoint = client.Client.RemoteEndPoint;
 
         try
@@ -61,15 +60,16 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
             _logger.LogDebug("TCPクライアント処理を開始します: {RemoteEndPoint}", remoteEndPoint);
             while (!cancellationToken.IsCancellationRequested && client.Connected)
             {
-                var bytesRead = await stream.ReadAsync(buffer, cancellationToken);
-                if (bytesRead == 0)
+                // TCP はストリームであり要求が分割・結合されるため、ヘッダのデータ長から 1 フレーム分揃えて読む (#24)
+                var frame = await ReadMcTcpFrameAsync(stream, cancellationToken);
+                if (frame == null)
                 {
                     _logger.LogDebug("TCPクライアントから切断を検知しました: {RemoteEndPoint}", remoteEndPoint);
                     break;
                 }
 
-                _logger.LogDebug("TCPデータを受信しました: {RemoteEndPoint}, サイズ: {Size} bytes", remoteEndPoint, bytesRead);
-                var response = ProcessMCRequest(buffer, bytesRead);
+                _logger.LogDebug("TCPデータを受信しました: {RemoteEndPoint}, サイズ: {Size} bytes", remoteEndPoint, frame.Length);
+                var response = ProcessMCRequest(frame, frame.Length);
                 if (response.Length > 0)
                 {
                     await stream.WriteAsync(response, cancellationToken);
@@ -322,5 +322,61 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
         response.AddRange(BitConverter.GetBytes(errorCode)); // エラーコード
 
         return response.ToArray();
+    }
+
+    /// <summary>
+    /// MC プロトコル（バイナリ）の TCP フレームを、ヘッダのデータ長フィールドから総長を計算して 1 フレーム分揃えて読み取る。
+    /// TCP のフレーム分割・結合（ストリーム性）に耐えるための処理 (#24)。
+    /// </summary>
+    /// <param name="stream">読み取り元のストリーム</param>
+    /// <param name="cancellationToken">取り消しトークン</param>
+    /// <returns>読み取った 1 フレーム。接続が切断された場合は null。</returns>
+    private static async Task<byte[]?> ReadMcTcpFrameAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        // MC バイナリフレーム: サブヘッダ(4) + 固定長(5) + データ長(2, オフセット9) = 11 バイトのヘッダ。
+        // データ長フィールドはヘッダ以降のバイト数を示すため、総長 = 11 + データ長。
+        const int HeaderSize = 11;
+
+        var header = await ReadExactlyAsync(stream, HeaderSize, cancellationToken);
+        if (header == null)
+        {
+            return null; // 接続クローズ
+        }
+
+        var dataLength = BitConverter.ToUInt16(header, 9);
+        var body = await ReadExactlyAsync(stream, dataLength, cancellationToken);
+        if (body == null)
+        {
+            return null; // 途中で切断
+        }
+
+        var frame = new byte[HeaderSize + dataLength];
+        Array.Copy(header, 0, frame, 0, HeaderSize);
+        Array.Copy(body, 0, frame, HeaderSize, dataLength);
+        return frame;
+    }
+
+    /// <summary>
+    /// ストリームから指定バイト数を揃えて読み取る。途中で切断された場合は null を返す (#24)。
+    /// </summary>
+    private static async Task<byte[]?> ReadExactlyAsync(Stream stream, int count, CancellationToken cancellationToken)
+    {
+        if (count == 0)
+        {
+            return Array.Empty<byte>();
+        }
+
+        var buffer = new byte[count];
+        var offset = 0;
+        while (offset < count)
+        {
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), cancellationToken);
+            if (bytesRead <= 0)
+            {
+                return null; // 接続クローズ
+            }
+            offset += bytesRead;
+        }
+        return buffer;
     }
 }

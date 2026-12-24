@@ -312,4 +312,206 @@ public class IntegrationTests : TestBase
             await simulator.StopAsync();
         }
     }
+
+    [Fact]
+    public async Task MitsubishiMCSimulator_Should_Reassemble_Split_TCP_Request()
+    {
+        // Arrange - 1 フレームを複数パケットに分割して送っても正しく処理されることを検証 (#24)
+        using var simulator = new MitsubishiMCSimulator();
+        await simulator.StartAsync(9071);
+
+        var deviceCode = MitsubishiPLCSeriesInfo.GetSeriesInfo(MitsubishiPLCSeries.QJ71E71_Binary_Station1).SupportedDevices["D"].Code;
+        var testValue = BitConverter.GetBytes((short)1234);
+
+        using var client = new TcpClient();
+        await client.ConnectAsync("127.0.0.1", 9071);
+        var stream = client.GetStream();
+
+        // Act - 書き込み要求を 2 パケットに分割して送信
+        var writeRequest = BuildBinaryWriteRequest(deviceCode, 100, testValue);
+        await stream.WriteAsync(writeRequest.AsMemory(0, 11));
+        await Task.Delay(50);
+        await stream.WriteAsync(writeRequest.AsMemory(11));
+
+        var writeResponse = await ReadMcFrameFromStreamAsync(stream);
+        writeResponse.Should().NotBeNull("分割された書き込み要求が再構成されて処理されるはず");
+        IsMcSuccess(writeResponse!).Should().BeTrue("書き込み応答は正常であるはず");
+
+        // Act - 読み取り要求を 3 パケットに分割して送信
+        var readRequest = BuildBinaryReadRequest(deviceCode, 100, 1);
+        await stream.WriteAsync(readRequest.AsMemory(0, 5));
+        await Task.Delay(50);
+        await stream.WriteAsync(readRequest.AsMemory(5, 8));
+        await Task.Delay(50);
+        await stream.WriteAsync(readRequest.AsMemory(13));
+
+        var readResponse = await ReadMcFrameFromStreamAsync(stream);
+        readResponse.Should().NotBeNull("分割された読み取り要求が再構成されて処理されるはず");
+        IsMcSuccess(readResponse!).Should().BeTrue("読み取り応答は正常であるはず");
+
+        // Assert - 分割送信した書き込みの値が正しく読み取れる
+        ExtractMcData(readResponse!).Should().BeEquivalentTo(testValue);
+
+        await simulator.StopAsync();
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_Should_Reassemble_Split_TCP_Response()
+    {
+        // Arrange - 応答が分割されて届いてもクライアント側で正しく組み立てられることを検証 (#24)
+        var listener = new TcpListener(System.Net.IPAddress.Loopback, 9072);
+        listener.Start();
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var server = await listener.AcceptTcpClientAsync();
+            using var serverStream = server.GetStream();
+            // クライアントの読み取り要求（21 バイト）を受信
+            await ReadBytesExactlyAsync(serverStream, 21);
+            // 正常応答を 2 パケットに分割して送信
+            var response = BuildBinarySuccessResponse(new byte[] { 0x34, 0x12 });
+            await serverStream.WriteAsync(response.AsMemory(0, 8));
+            await Task.Delay(50);
+            await serverStream.WriteAsync(response.AsMemory(8));
+        });
+
+        var protocol = new MitsubishiMCProtocol();
+        var connectResult = await protocol.ConnectAsync("127.0.0.1", 9072);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            // Act
+            var readResult = await protocol.ReadAsync(new PLCAddress("D", 100, 1));
+
+            // Assert - 分割された応答が正しく組み立てられている
+            readResult.Should().NotBeNull("分割された応答が再構成されて処理されるはず");
+            readResult!.Data.Should().BeEquivalentTo(new byte[] { 0x34, 0x12 });
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await serverTask;
+            listener.Stop();
+        }
+    }
+
+    private static byte[] BuildBinaryReadRequest(byte deviceCode, int address, ushort count)
+    {
+        var frame = new List<byte>();
+        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
+        frame.Add(0x00); // ネットワーク番号
+        frame.Add(0xFF); // 局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // ユニットI/O番号
+        frame.Add(0x00); // マルチドロップ局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)10)); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0401)); // バッチ読み出し
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // サブコマンド
+        frame.AddRange(BitConverter.GetBytes(address).Take(3).ToArray()); // デバイス番号(3バイト)
+        frame.Add(deviceCode); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes(count)); // 点数
+        return frame.ToArray();
+    }
+
+    private static byte[] BuildBinaryWriteRequest(byte deviceCode, int address, byte[] data)
+    {
+        var frame = new List<byte>();
+        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
+        frame.Add(0x00); // ネットワーク番号
+        frame.Add(0xFF); // 局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // ユニットI/O番号
+        frame.Add(0x00); // マルチドロップ局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)(10 + data.Length))); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)0x1401)); // バッチ書き込み
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // サブコマンド
+        frame.AddRange(BitConverter.GetBytes(address).Take(3).ToArray()); // デバイス番号(3バイト)
+        frame.Add(deviceCode); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes((ushort)(data.Length / 2))); // 点数
+        frame.AddRange(data); // データ
+        return frame.ToArray();
+    }
+
+    private static byte[] BuildBinarySuccessResponse(byte[] data)
+    {
+        var frame = new List<byte>();
+        frame.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
+        frame.Add(0x00); // 応答元ネットワーク番号
+        frame.Add(0xFF); // 応答元局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
+        frame.Add(0x00); // 応答元マルチドロップ局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)(2 + data.Length))); // 応答データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // エラーコード（正常）
+        frame.AddRange(data); // データ
+        return frame.ToArray();
+    }
+
+    private static async Task<byte[]?> ReadMcFrameFromStreamAsync(NetworkStream stream)
+    {
+        var header = await ReadBytesExactlyAsync(stream, 11);
+        if (header == null)
+        {
+            return null;
+        }
+
+        var dataLength = BitConverter.ToUInt16(header, 9);
+        var body = await ReadBytesExactlyAsync(stream, dataLength);
+        if (body == null)
+        {
+            return null;
+        }
+
+        var frame = new byte[11 + dataLength];
+        Array.Copy(header, 0, frame, 0, 11);
+        Array.Copy(body, 0, frame, 11, dataLength);
+        return frame;
+    }
+
+    private static async Task<byte[]?> ReadBytesExactlyAsync(NetworkStream stream, int count)
+    {
+        if (count == 0)
+        {
+            return Array.Empty<byte>();
+        }
+
+        var buffer = new byte[count];
+        var offset = 0;
+        while (offset < count)
+        {
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(offset, count - offset));
+            if (bytesRead <= 0)
+            {
+                return null;
+            }
+            offset += bytesRead;
+        }
+        return buffer;
+    }
+
+    private static bool IsMcSuccess(byte[] frame)
+    {
+        if (frame.Length < 13)
+        {
+            return false;
+        }
+
+        if (Encoding.ASCII.GetString(frame, 0, 4) != "D000")
+        {
+            return false;
+        }
+
+        return BitConverter.ToUInt16(frame, 11) == 0;
+    }
+
+    private static byte[] ExtractMcData(byte[] frame)
+    {
+        const int dataStart = 13;
+        if (frame.Length <= dataStart)
+        {
+            return Array.Empty<byte>();
+        }
+
+        var data = new byte[frame.Length - dataStart];
+        Array.Copy(frame, dataStart, data, 0, data.Length);
+        return data;
+    }
 }
