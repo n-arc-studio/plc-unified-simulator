@@ -27,12 +27,21 @@ C#で開発されたPLCシミュレータ。以下のPLCプロトコルに対応
 
 ## プロジェクト構造
 ```
-PLCUnifiedSimulator/
-├── Core/                   # コアライブラリ
-├── Protocols/             # プロトコル実装
-│   ├── Mitsubishi/       # 三菱MC Protocol
-│   └── Omron/            # オムロンFINS Protocol
-├── Simulators/           # シミュレータ実装
-├── Tests/                # テストプロジェクト
-└── Examples/             # サンプルコード
+plc-unified-simulator/
+├── src/
+│   ├── PLCUnifiedSimulator.Core/                 # コアライブラリ（共通インターフェース/データ）
+│   ├── PLCUnifiedSimulator.Protocols.Mitsubishi/ # 三菱 MC Protocol
+│   ├── PLCUnifiedSimulator.Protocols.Omron/      # オムロン FINS Protocol
+│   ├── PLCUnifiedSimulator.Simulators/           # シミュレータ実装
+│   ├── PLCUnifiedSimulator.Console/              # コンソール版（事実上のサンプル）
+│   └── PLCUnifiedSimulator.GUI.Avalonia/         # Avalonia GUI 版
+├── tests/
+│   └── PLCUnifiedSimulator.Tests/                # xUnit テスト
+├── docs/                                         # DocFX 用ドキュメント
+├── .github/                                      # ワークフロー / テンプレート
+├── PLCUnifiedSimulator.sln
+├── README.md
+├── docfx.json
+├── CodeCoverage.runsettings
+└── Directory.Build.props
 ```
