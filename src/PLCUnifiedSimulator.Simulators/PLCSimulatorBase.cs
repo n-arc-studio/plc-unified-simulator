@@ -12,7 +12,7 @@ namespace PLCUnifiedSimulator.Simulators;
 /// このクラスはPLC通信プロトコルのシミュレーションに必要な基本的な機能を実装し、
 /// 各PLCプロトコル（三菱MC、オムロンFINSなど）のシミュレータ実装基盤となります。
 /// </summary>
-public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable
+public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDisposable
 {
     protected readonly ConcurrentDictionary<string, byte[]> _deviceMemory = new();
     protected TcpListener? _tcpListener;
@@ -314,7 +314,20 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable
         {
             if (disposing)
             {
-                StopAsync().Wait();
+                // 同期的な破棄コンテキストから呼ばれる可能性があるため、Task.Run でスレッドプールに
+                // 逃がしてデッドロックを回避し、一定時間で打ち切る。非同期側は DisposeAsync() を推奨。
+                try
+                {
+                    var task = Task.Run(StopAsync);
+                    if (!task.Wait(TimeSpan.FromSeconds(5)))
+                    {
+                        _logger.LogWarning("StopAsync がタイムアウトしました");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "StopAsync の同期破棄中にエラーが発生しました");
+                }
                 _cancellationTokenSource?.Dispose();
             }
             _disposed = true;
@@ -327,6 +340,27 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable
     public void Dispose()
     {
         Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// リソースを非同期で解放します。可能な限りこちらの利用を推奨します。
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            try
+            {
+                await StopAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "StopAsync 中にエラーが発生しました");
+            }
+            _cancellationTokenSource?.Dispose();
+            _disposed = true;
+        }
         GC.SuppressFinalize(this);
     }
 }

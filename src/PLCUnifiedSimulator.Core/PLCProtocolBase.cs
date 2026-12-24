@@ -7,7 +7,7 @@ namespace PLCUnifiedSimulator.Core;
 /// このクラスはPLCとの通信に必要な基本的な機能を実装し、
 /// 各PLCプロトコル（三菱MC、オムロンFINSなど）の実装基盤となります。
 /// </summary>
-public abstract class PLCProtocolBase : IPLCProtocol, IDisposable
+public abstract class PLCProtocolBase : IPLCProtocol, IDisposable, IAsyncDisposable
 {
     protected bool _isConnected = false;
     protected bool _disposed = false;
@@ -161,7 +161,21 @@ public abstract class PLCProtocolBase : IPLCProtocol, IDisposable
         {
             if (disposing)
             {
-                DisconnectAsync().Wait();
+                // 同期的な破棄コンテキスト（UI スレッド等）から呼ばれる可能性があるため、
+                // Task.Run でスレッドプールに逃がして SynchronizationContext のデッドロックを回避し、
+                // 一定時間で打ち切る。非同期で破棄できる側は DisposeAsync() の利用を推奨する。
+                try
+                {
+                    var task = Task.Run(DisconnectAsync);
+                    if (!task.Wait(TimeSpan.FromSeconds(5)))
+                    {
+                        _logger.LogWarning("DisconnectAsync がタイムアウトしました");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "DisconnectAsync の同期破棄中にエラーが発生しました");
+                }
             }
             _disposed = true;
         }
@@ -173,6 +187,26 @@ public abstract class PLCProtocolBase : IPLCProtocol, IDisposable
     public void Dispose()
     {
         Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// リソースを非同期で解放します。可能な限りこちらの利用を推奨します。
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            try
+            {
+                await DisconnectAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "DisconnectAsync 中にエラーが発生しました");
+            }
+            _disposed = true;
+        }
         GC.SuppressFinalize(this);
     }
 }

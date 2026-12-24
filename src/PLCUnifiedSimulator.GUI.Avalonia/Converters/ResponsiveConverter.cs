@@ -23,7 +23,8 @@ public class ResponsiveConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -44,7 +45,8 @@ public class ResponsiveColumnConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -65,7 +67,8 @@ public class ResponsiveButtonWidthConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -88,7 +91,8 @@ public class ResponsiveDashboardConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -109,7 +113,8 @@ public class ResponsiveNavRailConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -129,7 +134,8 @@ public class ResponsiveNavVisibilityConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -152,7 +158,8 @@ public class ResponsiveMarginConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -175,7 +182,8 @@ public class ResponsiveUniformGridConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -201,7 +209,8 @@ public class LogLevelToColorConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
 
@@ -227,6 +236,7 @@ public class LogLevelToForegroundConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        // 片方向変換専用。TwoWay バインディングでも例外を投げない。
+        return BindingOperations.DoNothing;
     }
 }
