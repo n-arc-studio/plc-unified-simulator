@@ -7,6 +7,8 @@ on:
     branches: [ master, main ]
 
 env:
+  # 全プロジェクト（GUI 含む）が net8.0 をターゲットしているため .NET 8 LTS に統一。
+  # GUI の TFM と CI の SDK バージョン不一致（#5）を解消。
   DOTNET_VERSION: '8.0.x'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -51,7 +53,7 @@ jobs:
       run: dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
     
     - name: Run tests
-      run: dotnet test PLCUnifiedSimulator.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory ./coverage --blame --blame-hang-timeout 5m
+      run: dotnet test PLCUnifiedSimulator.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --settings CodeCoverage.runsettings --results-directory ./coverage --blame --blame-hang-timeout 5m
     
     - name: Upload coverage reports to Codecov
       if: matrix.os == 'ubuntu-latest'
@@ -81,13 +83,7 @@ jobs:
       run: dotnet restore PLCUnifiedSimulator.sln
     
     - name: Build Release
-      run: |
-        # Build all projects except GUI
-        dotnet build src/PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj --configuration Release --no-restore
+      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
     
     - name: Publish Console Application
       run: |
@@ -129,13 +125,7 @@ jobs:
         languages: csharp
     
     - name: Build for CodeQL Analysis
-      run: |
-        # Build all projects except GUI
-        dotnet build src/PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj --configuration Release --no-restore
+      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
     
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v3
@@ -158,20 +148,15 @@ jobs:
     - name: Restore dependencies
       run: dotnet restore PLCUnifiedSimulator.sln
     
-    - name: Format code
-      run: dotnet format PLCUnifiedSimulator.sln --verbosity normal
-    
     - name: Check formatting
-      run: dotnet format PLCUnifiedSimulator.sln --verify-no-changes --verbosity normal
+      run: |
+        # --verify-no-changes のみを実行（実際にファイルを修正しない）。
+        # 失敗したらローカルで次を実行して整形する:
+        #   dotnet format PLCUnifiedSimulator.sln
+        dotnet format PLCUnifiedSimulator.sln --verify-no-changes --verbosity normal
     
     - name: Run static analysis (if enabled)
-      run: |
-        # Build all projects except GUI
-        dotnet build src/PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj --configuration Release --verbosity normal --no-restore
-        dotnet build src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj --configuration Release --verbosity normal --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj --configuration Release --verbosity normal --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj --configuration Release --verbosity normal --no-restore
-        dotnet build src/PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj --configuration Release --verbosity normal --no-restore
+      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --verbosity normal --no-restore
       continue-on-error: true
 
   performance:
@@ -192,13 +177,7 @@ jobs:
       run: dotnet restore PLCUnifiedSimulator.sln
     
     - name: Build
-      run: |
-        # Build all projects except GUI
-        dotnet build src/PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj --configuration Release --no-restore
+      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
     
     - name: Run Performance Tests
       run: |
@@ -225,13 +204,7 @@ jobs:
       run: dotnet restore PLCUnifiedSimulator.sln
     
     - name: Build
-      run: |
-        # Build all projects except GUI
-        dotnet build src/PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj --configuration Release --no-restore
+      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
     
     - name: Integration Test
       run: |
@@ -261,13 +234,8 @@ jobs:
       run: dotnet restore PLCUnifiedSimulator.sln
     
     - name: Build projects
-      run: |
-        # Build all projects except GUI for documentation generation
-        dotnet build src/PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj --configuration Release --no-restore
-        dotnet build src/PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj --configuration Release --no-restore
+      # GUI は API ドキュメント生成対象外だが、ビルド整合性のためソリューション全体をビルドする。
+      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
     
     - name: Generate API documentation
       run: |

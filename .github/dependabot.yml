@@ -7,7 +7,7 @@ updates:
       interval: "weekly"
       day: "monday"
       time: "09:00"
-    target-branch: "develop"
+    target-branch: "master"
     reviewers:
       - "symrsonline"
     assignees:
@@ -30,7 +30,7 @@ updates:
       interval: "weekly"
       day: "monday"
       time: "09:00"
-    target-branch: "develop"
+    target-branch: "master"
     reviewers:
       - "symrsonline"
     assignees:
@@ -42,23 +42,3 @@ updates:
       prefix: "ci"
       include: "scope"
     open-pull-requests-limit: 3
-
-  # Enable version updates for Docker
-  - package-ecosystem: "docker"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-    target-branch: "develop"
-    reviewers:
-      - "symrsonline"
-    assignees:
-      - "symrsonline"
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "docker"
-      include: "scope"
-    open-pull-requests-limit: 2
