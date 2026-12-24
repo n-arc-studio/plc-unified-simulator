@@ -10,6 +10,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.0" />
+    <!-- GHSA-hh2w-p6rv-4g7w / GHSA-8g4q-xg66-9fp4 対策。推移的に入る System.Text.Json 8.0.0 を
+         パッチ済み 8.0.5 で上書きピン留め。 -->
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />

@@ -11,7 +11,10 @@
     <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.9" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="9.0.9" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-    <PackageReference Include="xunit" Version="2.6.1" />
+    <!-- GHSA-7jgj-8wvc-jh57 / GHSA-cmhx-cq75-c4mj 対策。xunit 2.6.1 は NETStandard.Library 1.6.1
+         経由で System.Net.Http / System.Text.RegularExpressions 4.3.0 を取り込む。
+         2.9.x では当該依存が除去されているため更新。 -->
+    <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
