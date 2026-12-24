@@ -91,7 +91,7 @@ public partial class MainWindow : Window
     private void UpdateTabSelection(string selectedTabName)
     {
         // すべてのタブからselectedクラスを削除
-        var tabs = new[] { "DashboardNav", "SimulatorsNav", "TestDataNav", "SettingsNav", "LogsNav" };
+        var tabs = new[] { "DashboardNav", "LogsNav" };
 
         foreach (var tabName in tabs)
         {

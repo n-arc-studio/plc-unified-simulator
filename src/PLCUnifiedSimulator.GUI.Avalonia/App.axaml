@@ -57,10 +57,6 @@
     
     <!-- Converters -->
     <converters:ResponsiveConverter x:Key="ResponsiveConverter"/>
-    <converters:ResponsiveColumnConverter x:Key="ResponsiveColumnConverter"/>
-    <converters:ResponsiveButtonWidthConverter x:Key="ResponsiveButtonWidthConverter"/>
-    <converters:ResponsiveDashboardConverter x:Key="ResponsiveDashboardConverter"/>
-    <converters:ResponsiveNavRailConverter x:Key="ResponsiveNavRailConverter"/>
     <converters:ResponsiveNavVisibilityConverter x:Key="ResponsiveNavVisibilityConverter"/>
     <converters:ResponsiveMarginConverter x:Key="ResponsiveMarginConverter"/>
     <converters:ResponsiveUniformGridConverter x:Key="ResponsiveUniformGridConverter"/>

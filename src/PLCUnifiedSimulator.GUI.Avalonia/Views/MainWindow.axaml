@@ -324,30 +324,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Simulators -->
-                    <Border Classes="nav-item" Name="SimulatorsNav" PointerPressed="Tab_PointerPressed">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="⚙️" FontSize="18" VerticalAlignment="Center"/>
-                            <TextBlock Text="シミュレータ" Classes="label-large" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Test Data -->
-                    <Border Classes="nav-item" Name="TestDataNav" PointerPressed="Tab_PointerPressed">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="📝" FontSize="18" VerticalAlignment="Center"/>
-                            <TextBlock Text="テストデータ" Classes="label-large" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Settings -->
-                    <Border Classes="nav-item" Name="SettingsNav" PointerPressed="Tab_PointerPressed">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="🔧" FontSize="18" VerticalAlignment="Center"/>
-                            <TextBlock Text="設定" Classes="label-large" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
                     <!-- Logs -->
                     <Border Classes="nav-item" Name="LogsNav" PointerPressed="Tab_PointerPressed">
                         <StackPanel Orientation="Horizontal" Spacing="8">
