@@ -1,23 +1,23 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Timers;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using PLCUnifiedSimulator.Core;
 using PLCUnifiedSimulator.Protocols.Mitsubishi;
 using PLCUnifiedSimulator.Protocols.Omron;
 using PLCUnifiedSimulator.Simulators;
-using System.Collections.ObjectModel;
-using System.Threading.Tasks;
-using System.Net;
-using System;
-using System.Linq;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.DependencyInjection;
-using System.Collections.Generic;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using System.Threading;
-using System.Timers;
-using System.IO;
 
 namespace PLCUnifiedSimulator.GUI.Avalonia.ViewModels;
 
@@ -48,7 +48,7 @@ public class RunningSimulatorInfo
     public int SupportedDevicesCount { get; set; }
     public MitsubishiPLCSeries? Series { get; set; }
     public bool IsOmron { get; set; }
-    
+
     // EndPointプロパティを追加
     public string EndPoint => $"{Protocol}://localhost:{Port}";
 }
@@ -188,7 +188,7 @@ public partial class MainWindowViewModel : ViewModelBase
         StartAutoRefresh();
 
         // ログメッセージの変更を監視してプレビューとフィルタリングを更新
-        LogMessages.CollectionChanged += (sender, e) => 
+        LogMessages.CollectionChanged += (sender, e) =>
         {
             UpdateRecentLogs();
             UpdateLogEntries();
@@ -201,7 +201,7 @@ public partial class MainWindowViewModel : ViewModelBase
         UpdateLogStatistics();
 
         // ログフィルタの変更を監視
-        PropertyChanged += (sender, e) => 
+        PropertyChanged += (sender, e) =>
         {
             if (e.PropertyName == nameof(LogFilterText))
             {
@@ -217,7 +217,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void LoadAvailableSeries()
     {
         AvailableSeries.Clear();
-        
+
         // 三菱PLCシリーズの追加
         var mitsubishiSeries = MitsubishiPLCSimulatorFactory.GetAvailableSeries();
         foreach (var (series, description, port) in mitsubishiSeries)
@@ -270,7 +270,7 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         _autoRefreshTimer = new System.Timers.Timer(AutoRefreshInterval);
-        _autoRefreshTimer.Elapsed += async (sender, e) => 
+        _autoRefreshTimer.Elapsed += async (sender, e) =>
         {
             if (IsAutoRefreshEnabled && SelectedRunningSimulator != null)
             {
@@ -318,12 +318,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private void UpdateFilteredLogs()
     {
         FilteredLogMessages.Clear();
-        var filtered = string.IsNullOrWhiteSpace(LogFilterText) 
-            ? LogEntries 
-            : LogEntries.Where(entry => 
+        var filtered = string.IsNullOrWhiteSpace(LogFilterText)
+            ? LogEntries
+            : LogEntries.Where(entry =>
                 entry.Message.Contains(LogFilterText, StringComparison.OrdinalIgnoreCase) ||
                 entry.LogLevel.Contains(LogFilterText, StringComparison.OrdinalIgnoreCase));
-        
+
         foreach (var entry in filtered)
         {
             FilteredLogMessages.Add(entry);
@@ -385,7 +385,7 @@ public partial class MainWindowViewModel : ViewModelBase
         LogMessages.Add("Starting all simulators...");
 
         var startTasks = new List<Task>();
-        
+
         // 三菱シミュレータ
         var mitsubishiSeries = MitsubishiPLCSimulatorFactory.GetAvailableSeries();
         foreach (var (series, _, _) in mitsubishiSeries)
@@ -455,7 +455,7 @@ public partial class MainWindowViewModel : ViewModelBase
         LogMessages.Add("Stopping all simulators...");
 
         var stopTasks = new List<Task>();
-        
+
         foreach (var kvp in _runningMitsubishiSimulators.ToList())
         {
             stopTasks.Add(StopMitsubishiSimulatorInternal(kvp.Key));
@@ -505,7 +505,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
             StatusMessage = $"テストデータ設定完了: {DeviceType}{DeviceAddress} = {DeviceValue}";
             LogMessages.Add($"Test data set: {DeviceType}{DeviceAddress} = {DeviceValue}");
-            
+
             // デバイス値表示を更新
             await RefreshDeviceValues();
         }
@@ -574,7 +574,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
             StatusMessage = "デフォルトテストデータを設定しました";
             LogMessages.Add("Default test data set successfully");
-            
+
             // デバイス値表示を更新
             await RefreshDeviceValues();
         }
@@ -597,9 +597,9 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             var simulator = new MitsubishiMCSimulator(series, null);
             var seriesInfo = MitsubishiPLCSeriesInfo.GetSeriesInfo(series);
-            
+
             int port = Port > 0 ? Port : seriesInfo.DefaultPort;
-            
+
             if (IsTcpEnabled && IsUdpEnabled)
             {
                 await simulator.StartBothAsync(port, UdpPort);
@@ -613,9 +613,9 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 await simulator.StartAsync(port);
             }
-            
+
             _runningMitsubishiSimulators[series] = simulator;
-            
+
             // 実行中リストに追加
             var runningInfo = new RunningSimulatorInfo
             {
@@ -629,9 +629,9 @@ public partial class MainWindowViewModel : ViewModelBase
                 IsOmron = false
             };
             RunningSimulators.Add(runningInfo);
-            
+
             LogMessages.Add($"✓ {series} simulator started on port {port}");
-            
+
             // デフォルトテストデータを設定
             await SetDefaultTestDataForMitsubishi(simulator, series);
 
@@ -657,9 +657,9 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             var simulator = OmronPLCSimulatorFactory.CreateSimulator(null);
             var simulatorInfo = OmronPLCSimulatorFactory.GetSimulatorInfo();
-            
+
             int port = Port > 0 ? Port : simulatorInfo.DefaultPort;
-            
+
             if (IsTcpEnabled && IsUdpEnabled)
             {
                 await simulator.StartBothAsync(port, UdpPort);
@@ -673,9 +673,9 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 await simulator.StartAsync(port);
             }
-            
+
             _runningOmronSimulator = simulator;
-            
+
             // 実行中リストに追加
             var runningInfo = new RunningSimulatorInfo
             {
@@ -689,9 +689,9 @@ public partial class MainWindowViewModel : ViewModelBase
                 IsOmron = true
             };
             RunningSimulators.Add(runningInfo);
-            
+
             LogMessages.Add($"✓ Omron FINS simulator started on port {port}");
-            
+
             // デフォルトテストデータを設定
             await SetDefaultTestDataForOmron(simulator);
 
@@ -713,14 +713,14 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 await simulator.StopAsync();
                 _runningMitsubishiSimulators.Remove(series);
-                
+
                 // 実行中リストから削除
                 var runningInfo = RunningSimulators.FirstOrDefault(x => x.Series == series);
                 if (runningInfo != null)
                 {
                     RunningSimulators.Remove(runningInfo);
                 }
-                
+
                 LogMessages.Add($"✓ {series} simulator stopped");
 
                 // システム状態を更新
@@ -742,14 +742,14 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 await _runningOmronSimulator.StopAsync();
                 _runningOmronSimulator = null;
-                
+
                 // 実行中リストから削除
                 var runningInfo = RunningSimulators.FirstOrDefault(x => x.IsOmron);
                 if (runningInfo != null)
                 {
                     RunningSimulators.Remove(runningInfo);
                 }
-                
+
                 LogMessages.Add("✓ Omron FINS simulator stopped");
 
                 // システム状態を更新
@@ -1014,8 +1014,8 @@ public partial class MainWindowViewModel : ViewModelBase
             var window = desktop.MainWindow;
             if (window != null)
             {
-                window.WindowState = window.WindowState == WindowState.Maximized 
-                    ? WindowState.Normal 
+                window.WindowState = window.WindowState == WindowState.Maximized
+                    ? WindowState.Normal
                     : WindowState.Maximized;
             }
         }
@@ -1025,7 +1025,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void CloseWindow()
     {
         StopAutoRefresh();
-        
+
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.Shutdown();
@@ -1068,23 +1068,23 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             var fileName = $"PLC_Simulator_Logs_{timestamp}.txt";
-            
+
             // デスクトップに保存
             var desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
             var filePath = Path.Combine(desktopPath, fileName);
-            
+
             using (var writer = new StreamWriter(filePath))
             {
                 await writer.WriteLineAsync($"PLC Unified Simulator Log Export - {DateTime.Now:yyyy/MM/dd HH:mm:ss}");
                 await writer.WriteLineAsync(new string('=', 80));
                 await writer.WriteLineAsync();
-                
+
                 foreach (var entry in FilteredLogMessages)
                 {
                     await writer.WriteLineAsync($"[{entry.Timestamp:yyyy/MM/dd HH:mm:ss}] [{entry.LogLevel}] {entry.Message}");
                 }
             }
-            
+
             StatusMessage = $"ログをエクスポートしました: {fileName}";
             LogMessages.Add($"✓ Logs exported to {fileName}");
         }

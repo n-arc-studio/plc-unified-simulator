@@ -1,4 +1,4 @@
-namespace PLCUnifiedSimulator.Core;
+﻿namespace PLCUnifiedSimulator.Core;
 
 /// <summary>
 /// PLCデバイスアドレスを表します

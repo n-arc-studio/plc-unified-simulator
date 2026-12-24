@@ -1,7 +1,7 @@
+﻿using System;
+using System.Globalization;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
-using System;
-using System.Globalization;
 using Avalonia.Media;
 
 namespace PLCUnifiedSimulator.GUI.Avalonia.Converters;

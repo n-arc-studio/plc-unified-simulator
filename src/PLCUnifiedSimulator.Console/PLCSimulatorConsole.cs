@@ -1,10 +1,10 @@
+﻿using System.ComponentModel;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PLCUnifiedSimulator.Core;
 using PLCUnifiedSimulator.Protocols.Mitsubishi;
 using PLCUnifiedSimulator.Simulators;
-using System.ComponentModel;
-using System.Reflection;
 
 namespace PLCUnifiedSimulator.Console;
 

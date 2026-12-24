@@ -1,4 +1,4 @@
-namespace PLCUnifiedSimulator.Core;
+﻿namespace PLCUnifiedSimulator.Core;
 
 using Microsoft.Extensions.Logging;
 

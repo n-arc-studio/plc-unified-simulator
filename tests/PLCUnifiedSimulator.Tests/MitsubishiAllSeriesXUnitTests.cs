@@ -1,10 +1,10 @@
-using Xunit;
+﻿using System.ComponentModel;
+using System.Reflection;
 using FluentAssertions;
 using PLCUnifiedSimulator.Core;
 using PLCUnifiedSimulator.Protocols.Mitsubishi;
 using PLCUnifiedSimulator.Simulators;
-using System.ComponentModel;
-using System.Reflection;
+using Xunit;
 
 namespace PLCUnifiedSimulator.Tests;
 
