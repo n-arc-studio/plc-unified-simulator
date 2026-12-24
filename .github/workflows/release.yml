@@ -19,8 +19,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  release:
-    name: Release Build
+  build:
+    name: Build & Test
     runs-on: ubuntu-latest
     
     steps:
@@ -40,67 +40,125 @@ jobs:
     
     - name: Run tests
       run: dotnet test PLCUnifiedSimulator.sln --configuration Release --no-build --verbosity normal
+
+  # プラットフォーム × 成果物の組み合わせを matrix で整理 (#38)。
+  # Console と GUI は別アーカイブに分離し、GUI には PublishTrimmed / PublishSingleFile を適用しない。
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: plc-simulator-console-win-x64
+            project: src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj
+            runtime: win-x64
+            runner: ubuntu-latest
+            ext: zip
+            selfContained: true
+            trim: true
+          - name: plc-simulator-console-linux-x64
+            project: src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj
+            runtime: linux-x64
+            runner: ubuntu-latest
+            ext: tar.gz
+            selfContained: true
+            trim: true
+          - name: plc-simulator-console-framework-dependent
+            project: src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj
+            runtime: ""
+            runner: ubuntu-latest
+            ext: zip
+            selfContained: false
+            trim: false
+          - name: plc-simulator-gui-win-x64
+            project: src/PLCUnifiedSimulator.GUI.Avalonia/PLCUnifiedSimulator.GUI.Avalonia.csproj
+            runtime: win-x64
+            runner: ubuntu-latest
+            ext: zip
+            selfContained: true
+            trim: false
+          - name: plc-simulator-gui-linux-x64
+            project: src/PLCUnifiedSimulator.GUI.Avalonia/PLCUnifiedSimulator.GUI.Avalonia.csproj
+            runtime: linux-x64
+            runner: ubuntu-latest
+            ext: tar.gz
+            selfContained: true
+            trim: false
+          - name: plc-simulator-gui-osx-arm64
+            project: src/PLCUnifiedSimulator.GUI.Avalonia/PLCUnifiedSimulator.GUI.Avalonia.csproj
+            runtime: osx-arm64
+            runner: macos-latest
+            ext: tar.gz
+            selfContained: true
+            trim: false
     
-    - name: Create release packages
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+    
+    - name: Publish ${{ matrix.name }}
       run: |
-        # Windows x64
-        dotnet publish src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj \
-          --configuration Release \
-          --runtime win-x64 \
-          --self-contained true \
-          --output ./release/win-x64 \
-          -p:PublishSingleFile=true \
-          -p:PublishTrimmed=true
-        
-        # Linux x64
-        dotnet publish src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj \
-          --configuration Release \
-          --runtime linux-x64 \
-          --self-contained true \
-          --output ./release/linux-x64 \
-          -p:PublishSingleFile=true \
-          -p:PublishTrimmed=true
+        ARGS="--configuration Release --output ./release/${{ matrix.name }}"
+        if [ -n "${{ matrix.runtime }}" ]; then
+          ARGS="$ARGS --runtime ${{ matrix.runtime }}"
+        fi
+        ARGS="$ARGS --self-contained ${{ matrix.selfContained }}"
+        # GUI(Avalonia) は XAML / バインディングでリフレクションを使うため
+        # PublishTrimmed / PublishSingleFile を適用しない (#38)。
+        if [ "${{ matrix.trim }}" = "true" ]; then
+          ARGS="$ARGS -p:PublishSingleFile=true -p:PublishTrimmed=true"
+        fi
+        dotnet publish "${{ matrix.project }}" $ARGS
     
-    - name: Create archives
+    - name: Create archive
       run: |
         cd ./release
-        
-        # Windows
-        zip -r plc-unified-simulator-win-x64.zip win-x64/
-        
-        # Linux
-        tar -czf plc-unified-simulator-linux-x64.tar.gz linux-x64/
-        
-        # Framework-dependent
-        dotnet publish ../src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj \
-          --configuration Release \
-          --output ./framework-dependent \
-          --no-self-contained
-        
-        zip -r plc-unified-simulator-framework-dependent.zip framework-dependent/
+        if [ "${{ matrix.ext }}" = "zip" ]; then
+          zip -r ${{ matrix.name }}.zip ${{ matrix.name }}/
+        else
+          tar -czf ${{ matrix.name }}.tar.gz ${{ matrix.name }}/
+        fi
+    
+    - name: Upload package artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.name }}
+        path: ./release/${{ matrix.name }}.${{ matrix.ext }}
+        retention-days: 90
+
+  publish-release:
+    name: Publish to GitHub Release
+    runs-on: ubuntu-latest
+    needs: package
+    if: github.event_name == 'release'
+    
+    steps:
+    - name: Download all packages
+      uses: actions/download-artifact@v4
+      with:
+        path: ./packages
+        merge-multiple: true
     
     - name: Upload Release Assets
-      if: github.event_name == 'release'
       uses: softprops/action-gh-release@v1
       with:
         files: |
-          ./release/plc-unified-simulator-win-x64.zip
-          ./release/plc-unified-simulator-linux-x64.tar.gz
-          ./release/plc-unified-simulator-framework-dependent.zip
+          ./packages/*.zip
+          ./packages/*.tar.gz
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    
-    - name: Upload all artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: release-packages
-        path: ./release/*.{zip,tar.gz}
-        retention-days: 90
 
   docker:
     name: Docker Build
     runs-on: ubuntu-latest
-    needs: release
+    needs: build
     
     steps:
     - name: Checkout code
