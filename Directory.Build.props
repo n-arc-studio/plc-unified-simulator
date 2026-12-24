@@ -1,0 +1,10 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- ビルドの再現性（deterministic build）確保と、CI の依存キャッシュキー
+         (hashFiles('**/packages.lock.json')) を有効化するため、全プロジェクトで
+         NuGet ロックファイルを生成する (#14)。 -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+</Project>

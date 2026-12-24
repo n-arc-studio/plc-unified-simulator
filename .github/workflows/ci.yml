@@ -47,7 +47,7 @@ jobs:
           ${{ runner.os }}-nuget-
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Build
       run: dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
@@ -80,7 +80,7 @@ jobs:
         dotnet-version: ${{ env.DOTNET_VERSION }}
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Build Release
       run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
@@ -117,7 +117,7 @@ jobs:
         dotnet-version: ${{ env.DOTNET_VERSION }}
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v3
@@ -146,7 +146,7 @@ jobs:
         dotnet-version: ${{ env.DOTNET_VERSION }}
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Check formatting
       run: |
@@ -174,7 +174,7 @@ jobs:
         dotnet-version: ${{ env.DOTNET_VERSION }}
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Build
       run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
@@ -201,7 +201,7 @@ jobs:
         dotnet-version: ${{ env.DOTNET_VERSION }}
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Build
       run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
@@ -231,7 +231,7 @@ jobs:
       run: dotnet tool install -g docfx --version 2.75.2
     
     - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln
+      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
     
     - name: Build projects
       # GUI は API ドキュメント生成対象外だが、ビルド整合性のためソリューション全体をビルドする。
