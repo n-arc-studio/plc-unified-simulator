@@ -385,8 +385,28 @@ foreach (var device in supportedDevices)
 
 [Releases](https://github.com/n-arc-studio/plc-unified-simulator/releases) から各プラットフォーム用のビルド済みバイナリをダウンロードできます。
 
-- Windows (x64): `plc-unified-simulator-win-x64.zip`
-- Linux (x64): `plc-unified-simulator-linux-x64.tar.gz`
+#### Console（ターミナル版）
+
+- Windows (x64): `plc-simulator-console-win-x64.zip`
+- Linux (x64): `plc-simulator-console-linux-x64.tar.gz`
+- 共通（.NET 8 ランタイムが必要）: `plc-simulator-console-framework-dependent.zip`
+
+#### GUI（Avalonia クロスプラットフォーム版）
+
+- Windows (x64): `plc-simulator-gui-win-x64.zip`
+- Linux (x64): `plc-simulator-gui-linux-x64.tar.gz`
+- macOS (Apple Silicon): `plc-simulator-gui-osx-arm64.tar.gz`
+
+> Console と GUI は別アーカイブに分離しています。GUI 版には SkiaSharp / HarfBuzz などの
+> ネイティブライブラリが同梱されるため、GUI を使わない場合は Console 版をご利用ください。
+
+##### GUI の実行要件
+
+- **Linux**: X11 もしくは Wayland のデスクトップセッションとグラフィックスドライバが必要です。
+  最小構成の環境では次のライブラリを追加でインストールしてください。
+  （Debian/Ubuntu 例: `sudo apt install libx11-6 libxcb1 libxkbcommon0`）
+- **macOS**: 未署名バイナリのため初回起動は Gatekeeper にブロックされます。
+  右クリック →「開く」で許可するか、`xattr -dr com.apple.quarantine <アプリ名>` で隔離属性を解除してください。
 
 ### ソースからビルド
 
