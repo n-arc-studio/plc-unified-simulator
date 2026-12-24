@@ -73,4 +73,4 @@ await simulator.StopAsync();
 ## 関連リンク
 
 - [プロジェクト概要](../README.md)
-- [GitHubリポジトリ](https://github.com/symrsonline/plc-unified-simulator)
+- [GitHubリポジトリ](https://github.com/n-arc-studio/plc-unified-simulator)

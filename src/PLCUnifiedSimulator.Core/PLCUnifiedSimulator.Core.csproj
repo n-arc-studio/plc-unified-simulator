@@ -13,7 +13,7 @@
     <Product>PLC Unified Simulator</Product>
     <Description>Core library for PLC Unified Simulator - Multi-protocol PLC simulator supporting Mitsubishi and Omron protocols</Description>
     <PackageTags>PLC;Simulator;Mitsubishi;Omron;MC;FINS;Industrial;Automation</PackageTags>
-    <RepositoryUrl>https://github.com/symrsonline/plc-unified-simulator</RepositoryUrl>
+    <RepositoryUrl>https://github.com/n-arc-studio/plc-unified-simulator</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
