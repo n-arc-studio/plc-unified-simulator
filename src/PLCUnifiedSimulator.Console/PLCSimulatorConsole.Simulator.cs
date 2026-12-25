@@ -6,13 +6,19 @@ using PLCUnifiedSimulator.Simulators;
 namespace PLCUnifiedSimulator.Console;
 
 /// <summary>
-/// PLCシミュレータコンソールプログラム（シミュレータ起動・停止系）
+/// PLCシミュレータのヘッドレスランナー (#34)。
+/// <c>mitsubishi</c> / <c>omron</c> コマンドでシミュレータを起動し、Ctrl+C まで実行する。
+/// 対話メニューは廃止済みで、デバイス値の読み書きは <see cref="CliClient"/> の非対話コマンドで行う。
 /// </summary>
 public partial class PLCSimulatorConsole
 {
+    private static readonly Dictionary<MitsubishiPLCSeries, MitsubishiMCSimulator> _runningSimulators = new();
+    private static OmronFINSSimulator? _runningOmronSimulator;
+    private static ILogger? _logger;
+
+    /// <summary>三菱MCプロトコルのシミュレータを起動し、Ctrl+C まで実行する。</summary>
     public static async Task RunMitsubishiSimulatorAsync(int port, string seriesName, IServiceProvider serviceProvider)
     {
-        _serviceProvider = serviceProvider;
         _logger = serviceProvider.GetRequiredService<ILogger<PLCSimulatorConsole>>();
 
         _logger.LogInformation("三菱MCプロトコルシミュレータを開始します - ポート: {Port}, シリーズ: {Series}", port, seriesName);
@@ -40,16 +46,9 @@ public partial class PLCSimulatorConsole
             await SetDefaultTestData(simulator, series);
 
             // 終了待機
-            var cancellationTokenSource = new CancellationTokenSource();
-            System.Console.CancelKeyPress += (sender, e) =>
-            {
-                e.Cancel = true;
-                cancellationTokenSource.Cancel();
-            };
-
-            await Task.Delay(Timeout.Infinite, cancellationTokenSource.Token);
+            await WaitForCancellationAsync();
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             _logger.LogInformation("シミュレータがユーザーによって停止されました");
         }
@@ -64,9 +63,9 @@ public partial class PLCSimulatorConsole
         }
     }
 
+    /// <summary>オムロンFINSプロトコルのシミュレータを起動し、Ctrl+C まで実行する。</summary>
     public static async Task RunOmronSimulatorAsync(int port, IServiceProvider serviceProvider)
     {
-        _serviceProvider = serviceProvider;
         _logger = serviceProvider.GetRequiredService<ILogger<PLCSimulatorConsole>>();
 
         _logger.LogInformation("オムロンFINSプロトコルシミュレータを開始します - ポート: {Port}", port);
@@ -86,16 +85,9 @@ public partial class PLCSimulatorConsole
             await SetDefaultTestDataForOmron(simulator);
 
             // 終了待機
-            var cancellationTokenSource = new CancellationTokenSource();
-            System.Console.CancelKeyPress += (sender, e) =>
-            {
-                e.Cancel = true;
-                cancellationTokenSource.Cancel();
-            };
-
-            await Task.Delay(Timeout.Infinite, cancellationTokenSource.Token);
+            await WaitForCancellationAsync();
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             _logger.LogInformation("シミュレータがユーザーによって停止されました");
         }
@@ -110,157 +102,28 @@ public partial class PLCSimulatorConsole
         }
     }
 
-    private static async Task StartSpecificSimulatorAsync()
+    /// <summary>Ctrl+C (CancelKeyPress) まで非同期で待機する。</summary>
+    private static async Task WaitForCancellationAsync()
     {
-        System.Console.WriteLine();
-        System.Console.WriteLine("開始するPLCシリーズを選択:");
-
-        var availableSeries = MitsubishiPLCSimulatorFactory.GetAvailableSeries();
-        for (int i = 0; i < availableSeries.Count; i++)
+        using var cts = new CancellationTokenSource();
+        ConsoleCancelEventHandler handler = (_, e) =>
         {
-            var (series, description, port) = availableSeries[i];
-            var isRunning = _runningSimulators.ContainsKey(series) ? "[実行中]" : "[停止中]";
-            System.Console.WriteLine($"{i + 1,2}: {series,-35} | Port:{port,5} {isRunning}");
-        }
+            e.Cancel = true;
+            cts.Cancel();
+        };
 
-        System.Console.Write($"選択してください (1-{availableSeries.Count}): ");
-
-        if (int.TryParse(System.Console.ReadLine(), out var selection) &&
-            selection >= 1 && selection <= availableSeries.Count)
-        {
-            var selectedSeries = availableSeries[selection - 1];
-            await StartSimulatorAsync(selectedSeries.Series);
-        }
-        else
-        {
-            System.Console.WriteLine("無効な選択です。");
-        }
-    }
-
-    private static async Task StartSimulatorAsync(MitsubishiPLCSeries series)
-    {
-        if (_runningSimulators.ContainsKey(series))
-        {
-            _logger?.LogWarning("{Series} シリーズは既に実行中です", series);
-            System.Console.WriteLine($"シリーズ {series} は既に実行中です。");
-            return;
-        }
-
+        System.Console.CancelKeyPress += handler;
         try
         {
-            _logger?.LogInformation("{Series} シミュレータの開始を開始します", series);
-            var simulator = new MitsubishiMCSimulator(series, _logger);
-            var seriesInfo = MitsubishiPLCSeriesInfo.GetSeriesInfo(series);
-
-            await simulator.StartAsync(seriesInfo.DefaultPort);
-            _runningSimulators[series] = simulator;
-
-            _logger?.LogInformation("{Series} シミュレータがポート {Port} で正常に開始されました", series, seriesInfo.DefaultPort);
-            System.Console.WriteLine($"✓ {series} シミュレータが開始されました");
-            System.Console.WriteLine($"  ポート: {seriesInfo.DefaultPort}");
-            System.Console.WriteLine($"  説明: {seriesInfo.Description}");
-            System.Console.WriteLine($"  プロトコル: {(seriesInfo.IsBinaryProtocol ? "バイナリ" : "ASCII")}");
-
-            // テストデータを自動設定
-            await SetDefaultTestData(simulator, series);
+            await Task.Delay(Timeout.Infinite, cts.Token);
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
-            _logger?.LogError(ex, "{Series} シミュレータの開始に失敗しました", series);
-            System.Console.WriteLine($"✗ シミュレータの開始に失敗しました: {ex.Message}");
+            // Ctrl+C による正常終了
         }
-    }
-
-    private static async Task StartAllSimulatorsAsync()
-    {
-        System.Console.WriteLine();
-        System.Console.WriteLine("全てのPLCシミュレータを開始中...");
-
-        var availableSeries = MitsubishiPLCSimulatorFactory.GetAvailableSeries();
-        var startTasks = new List<Task>();
-
-        foreach (var (series, _, _) in availableSeries)
+        finally
         {
-            if (!_runningSimulators.ContainsKey(series))
-            {
-                startTasks.Add(StartSimulatorAsync(series));
-            }
-        }
-
-        await Task.WhenAll(startTasks);
-
-        System.Console.WriteLine($"完了: {_runningSimulators.Count}/{availableSeries.Count} シミュレータが実行中");
-    }
-
-    private static async Task StartOmronSimulatorAsync()
-    {
-        if (_runningOmronSimulator != null)
-        {
-            _logger?.LogWarning("オムロンFINSシミュレータは既に実行中です");
-            System.Console.WriteLine("オムロンFINSシミュレータは既に実行中です。");
-            return;
-        }
-
-        try
-        {
-            _logger?.LogInformation("オムロンFINSシミュレータの開始を開始します");
-            var simulator = OmronPLCSimulatorFactory.CreateSimulator(_logger);
-            var simulatorInfo = OmronPLCSimulatorFactory.GetSimulatorInfo();
-
-            await simulator.StartAsync(simulatorInfo.DefaultPort);
-            _runningOmronSimulator = simulator;
-
-            _logger?.LogInformation("オムロンFINSシミュレータがポート {Port} で正常に開始されました", simulatorInfo.DefaultPort);
-            System.Console.WriteLine($"✓ オムロンFINSシミュレータが開始されました");
-            System.Console.WriteLine($"  ポート: {simulatorInfo.DefaultPort}");
-            System.Console.WriteLine($"  説明: {simulatorInfo.Description}");
-            System.Console.WriteLine($"  プロトコル: FINS");
-
-            // テストデータを自動設定
-            await SetDefaultTestDataForOmron(simulator);
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogError(ex, "オムロンFINSシミュレータの開始に失敗しました");
-            System.Console.WriteLine($"✗ オムロンFINSシミュレータの開始に失敗しました: {ex.Message}");
-        }
-    }
-
-    private static async Task StopSimulatorAsync()
-    {
-        if (_runningSimulators.Count == 0)
-        {
-            System.Console.WriteLine("実行中のシミュレータがありません。");
-            return;
-        }
-
-        System.Console.WriteLine();
-        System.Console.WriteLine("停止するシミュレータを選択:");
-        System.Console.WriteLine("0: 全て停止");
-
-        var simulatorList = _runningSimulators.ToList();
-        for (int i = 0; i < simulatorList.Count; i++)
-        {
-            System.Console.WriteLine($"{i + 1}: {simulatorList[i].Key}");
-        }
-
-        System.Console.Write($"選択してください (0-{simulatorList.Count}): ");
-
-        if (!int.TryParse(System.Console.ReadLine(), out var selection) ||
-            selection < 0 || selection > simulatorList.Count)
-        {
-            System.Console.WriteLine("無効な選択です。");
-            return;
-        }
-
-        if (selection == 0)
-        {
-            await StopAllSimulatorsAsync();
-        }
-        else
-        {
-            var selectedSimulator = simulatorList[selection - 1];
-            await StopSpecificSimulatorAsync(selectedSimulator.Key);
+            System.Console.CancelKeyPress -= handler;
         }
     }
 
@@ -274,38 +137,12 @@ public partial class PLCSimulatorConsole
                 await simulator.StopAsync();
                 _runningSimulators.Remove(series);
                 _logger?.LogInformation("{Series} シミュレータが正常に停止されました", series);
-                System.Console.WriteLine($"✓ {series} シミュレータを停止しました");
             }
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "{Series} シミュレータの停止に失敗しました", series);
-                System.Console.WriteLine($"✗ シミュレータの停止に失敗しました: {ex.Message}");
             }
         }
-        else
-        {
-            _logger?.LogWarning("{Series} シミュレータは実行中ではありません", series);
-        }
-    }
-
-    private static async Task StopAllSimulatorsAsync()
-    {
-        System.Console.WriteLine("全てのシミュレータを停止中...");
-
-        var stopTasks = new List<Task>();
-        foreach (var kvp in _runningSimulators.ToList())
-        {
-            stopTasks.Add(StopSpecificSimulatorAsync(kvp.Key));
-        }
-
-        if (_runningOmronSimulator != null)
-        {
-            stopTasks.Add(StopOmronSimulatorAsync());
-        }
-
-        await Task.WhenAll(stopTasks);
-
-        System.Console.WriteLine("✓ 全てのシミュレータを停止しました");
     }
 
     private static async Task StopOmronSimulatorAsync()
@@ -318,59 +155,27 @@ public partial class PLCSimulatorConsole
                 await _runningOmronSimulator.StopAsync();
                 _runningOmronSimulator = null;
                 _logger?.LogInformation("オムロンFINSシミュレータが正常に停止されました");
-                System.Console.WriteLine($"✓ オムロンFINSシミュレータを停止しました");
             }
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "オムロンFINSシミュレータの停止に失敗しました");
-                System.Console.WriteLine($"✗ オムロンFINSシミュレータの停止に失敗しました: {ex.Message}");
             }
-        }
-        else
-        {
-            _logger?.LogWarning("オムロンFINSシミュレータは実行中ではありません");
         }
     }
 
-    private static void ShowRunningSimulators()
+    private static async Task StopAllSimulatorsAsync()
     {
-        System.Console.WriteLine();
-        System.Console.WriteLine("実行中のシミュレータ:");
-        System.Console.WriteLine("=" + new string('=', 80));
-
-        var totalCount = _runningSimulators.Count + (_runningOmronSimulator != null ? 1 : 0);
-
-        if (totalCount == 0)
+        var stopTasks = new List<Task>();
+        foreach (var kvp in _runningSimulators.ToList())
         {
-            System.Console.WriteLine("実行中のシミュレータはありません。");
-            return;
-        }
-
-        foreach (var kvp in _runningSimulators)
-        {
-            var series = kvp.Key;
-            var simulator = kvp.Value;
-            var seriesInfo = MitsubishiPLCSeriesInfo.GetSeriesInfo(series);
-
-            System.Console.WriteLine($"シリーズ: {series}");
-            System.Console.WriteLine($"  ポート: {seriesInfo.DefaultPort}");
-            System.Console.WriteLine($"  説明: {seriesInfo.Description}");
-            System.Console.WriteLine($"  プロトコル: {(seriesInfo.IsBinaryProtocol ? "バイナリ" : "ASCII")}");
-            System.Console.WriteLine($"  サポートデバイス数: {simulator.GetSupportedDevices().Count}");
-            System.Console.WriteLine();
+            stopTasks.Add(StopSpecificSimulatorAsync(kvp.Key));
         }
 
         if (_runningOmronSimulator != null)
         {
-            var simulatorInfo = OmronPLCSimulatorFactory.GetSimulatorInfo();
-            System.Console.WriteLine($"シリーズ: オムロンFINS");
-            System.Console.WriteLine($"  ポート: {simulatorInfo.DefaultPort}");
-            System.Console.WriteLine($"  説明: {simulatorInfo.Description}");
-            System.Console.WriteLine($"  プロトコル: FINS");
-            System.Console.WriteLine($"  サポートデバイス数: {_runningOmronSimulator.GetSupportedDevices().Count}");
-            System.Console.WriteLine();
+            stopTasks.Add(StopOmronSimulatorAsync());
         }
 
-        System.Console.WriteLine($"総実行数: {totalCount} シミュレータ");
+        await Task.WhenAll(stopTasks);
     }
 }

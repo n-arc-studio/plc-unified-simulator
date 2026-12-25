@@ -181,9 +181,35 @@ jobs:
     
     - name: Run Performance Tests
       run: |
-        echo "Starting performance test..."
-        # Simple performance test - verify application starts quickly
-        time timeout 10s dotnet run --project src/PLCUnifiedSimulator.Console --configuration Release < /dev/null || true
+        set -euo pipefail
+        CONSOLE="dotnet run --project src/PLCUnifiedSimulator.Console --no-build --configuration Release --"
+
+        # シミュレータを起動し、read ラウンドトリップの所要時間を計測する (#34)。
+        # 従来は < /dev/null で即終了し何も検証していなかった。
+        $CONSOLE mitsubishi --port 5000 > perf.log 2>&1 &
+        SIM_PID=$!
+        ready=0
+        for i in $(seq 1 40); do
+          if $CONSOLE status --port 5000 > /dev/null 2>&1; then ready=1; break; fi
+          sleep 0.5
+        done
+        if [ "$ready" -ne 1 ]; then echo "simulator not ready" >&2; cat perf.log >&2; exit 1; fi
+
+        $CONSOLE write --protocol mitsubishi --address D100 --value 12345 --port 5000 > /dev/null
+        START=$(date +%s%3N)
+        for i in $(seq 1 10); do
+          $CONSOLE read --protocol mitsubishi --address D100 --port 5000 > /dev/null
+        done
+        END=$(date +%s%3N)
+        ELAPSED=$((END - START))
+        echo "10 read round-trips took ${ELAPSED} ms"
+        kill "$SIM_PID" 2>/dev/null || true
+
+        # 過度な遅延 (60s 超) を検出したら失敗
+        if [ "$ELAPSED" -gt 60000 ]; then
+          echo "Performance regression: round-trips too slow (${ELAPSED} ms)" >&2
+          exit 1
+        fi
         echo "Performance test completed"
 
   integration:
@@ -208,10 +234,47 @@ jobs:
     
     - name: Integration Test
       run: |
-        echo "Starting integration test..."
-        # Simple integration test - verify application starts
-        timeout 5s dotnet run --project src/PLCUnifiedSimulator.Console --configuration Release < /dev/null || true
-        echo "Integration test completed successfully"
+        set -euo pipefail
+        CONSOLE="dotnet run --project src/PLCUnifiedSimulator.Console --no-build --configuration Release --"
+
+        wait_ready() {
+          local port="$1"
+          for i in $(seq 1 40); do
+            if $CONSOLE status --port "$port" > /dev/null 2>&1; then
+              echo "simulator ready on port $port"
+              return 0
+            fi
+            sleep 0.5
+          done
+          echo "simulator did not become ready on port $port" >&2
+          return 1
+        }
+
+        # 三菱 MC (バイナリ, port 5000): write -> read 往復を実検証 (#34)。
+        $CONSOLE mitsubishi --port 5000 > mitsubishi.log 2>&1 &
+        MITS_PID=$!
+        wait_ready 5000
+        $CONSOLE write --protocol mitsubishi --address D100 --value 12345 --port 5000
+        OUT=$($CONSOLE read --protocol mitsubishi --address D100 --port 5000)
+        echo "mitsubishi read -> $OUT"
+        [[ "$OUT" == *"12345"* ]] || { echo "Mitsubishi read mismatch" >&2; cat mitsubishi.log >&2; exit 1; }
+
+        # オムロン FINS (port 9600): write -> read 往復を実検証。
+        $CONSOLE omron --port 9600 > omron.log 2>&1 &
+        OMRON_PID=$!
+        wait_ready 9600
+        $CONSOLE write --protocol omron --address DM100 --value 4321 --port 9600
+        OUT=$($CONSOLE read --protocol omron --address DM100 --port 9600)
+        echo "omron read -> $OUT"
+        [[ "$OUT" == *"4321"* ]] || { echo "Omron read mismatch" >&2; cat omron.log >&2; exit 1; }
+
+        # JSON 出力のスモーク。
+        JSON=$($CONSOLE read --protocol mitsubishi --address D100 --port 5000 --json)
+        echo "$JSON"
+        echo "$JSON" | grep -q '"value": 12345' || { echo "JSON output missing expected value" >&2; exit 1; }
+
+        kill "$MITS_PID" "$OMRON_PID" 2>/dev/null || true
+        echo "Integration test passed: real read/write verified (Mitsubishi + Omron)"
 
   docs:
     name: API Documentation

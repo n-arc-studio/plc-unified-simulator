@@ -13,29 +13,8 @@ class Program
         using var serviceProvider = ConfigureServices();
         var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
 
-        // コマンドライン引数の解析
-        if (args.Length == 0)
-        {
-            // デフォルト：インタラクティブモード
-            logger.LogInformation("PLC Unified Simulator を開始します");
-            try
-            {
-                await PLCSimulatorConsole.RunInteractiveAsync(serviceProvider);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "PLC Unified Simulator の実行中にエラーが発生しました");
-                return 1;
-            }
-            finally
-            {
-                logger.LogInformation("PLC Unified Simulator を終了します");
-            }
-            return 0;
-        }
-
-        // ヘルプ表示
-        if (args.Length == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help"))
+        // 引数なし / ヘルプ → 使い方表示 (#34: 対話メニューは廃止し CLI コマンドへ集約)
+        if (args.Length == 0 || (args.Length == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help")))
         {
             ShowUsage();
             return 0;
@@ -55,11 +34,6 @@ class Program
         {
             switch (command)
             {
-                case "interactive":
-                    logger.LogInformation("PLC Unified Simulator をインタラクティブモードで開始します");
-                    await PLCSimulatorConsole.RunInteractiveAsync(serviceProvider);
-                    break;
-
                 case "mitsubishi":
                     var mitsubishiArgs = ParseMitsubishiArgs(args);
                     logger.LogInformation("三菱MCプロトコルシミュレータを開始します - ポート: {Port}, シリーズ: {Series}",
@@ -165,9 +139,7 @@ class Program
         System.Console.WriteLine("USAGE:");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console [command] [options]");
         System.Console.WriteLine();
-        System.Console.WriteLine("COMMANDS:");
-        System.Console.WriteLine("  (no command)      Run in interactive mode (default)");
-        System.Console.WriteLine("  interactive       Run in interactive mode");
+        System.Console.WriteLine("SIMULATOR COMMANDS (headless, Ctrl+C to stop):");
         System.Console.WriteLine("  mitsubishi        Start Mitsubishi MC Protocol simulator");
         System.Console.WriteLine("  omron             Start Omron FINS Protocol simulator");
         System.Console.WriteLine("  help, --help, -h  Show this help information");
@@ -206,8 +178,6 @@ class Program
         }
         System.Console.WriteLine();
         System.Console.WriteLine("EXAMPLES:");
-        System.Console.WriteLine("  PLCUnifiedSimulator.Console");
-        System.Console.WriteLine("  PLCUnifiedSimulator.Console interactive");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --port 5001");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --series FX5U_CPU_Binary --port 5002");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console omron --port 9601");
