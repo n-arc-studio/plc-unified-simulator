@@ -69,12 +69,11 @@ dotnet test
 dotnet run --project src/PLCUnifiedSimulator.GUI.Avalonia
 ```
 
-**Fluent テーマベースのカスタムテーマ**を適用した、モダンでレスポンシブなクロスプラットフォーム対応GUIアプリケーション。
+**Material Design 3.0 カラーシステム**を適用した、モダンでレスポンシブなクロスプラットフォーム対応GUIアプリケーション。
 
 **主な特徴:**
-- 🎨 **カスタムテーマ**: Avalonia の Fluent テーマ（`Avalonia.Themes.Fluent`）をベースに青を基調へカスタマイズ
+- 🎨 **Material 3 テーマ**: Avalonia の Fluent テーマをベースに、Material Design 3.0 のカラートークン（Primary / Surface / Container / Outline 等）を適用
 - 📱 **レスポンシブ**: タブレット・デスクトップ・小画面に最適化
-- 🌈 **統一テーマ**: 青を基調とした統一感のあるカラーパレット
 - ⚡ **インタラクティブ**: スムーズなホバーエフェクトとアニメーション
 
 **機能タブ:**
@@ -499,11 +498,10 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ## 最新の更新情報
 
-### v2.4 カスタムテーマ（Fluent ベース）& レスポンシブ対応（最新版）
-- ✅ **カスタムテーマ**: Avalonia Fluent テーマをベースに青を基調へカスタマイズ
+### v2.4 Material Design 3.0 カラーシステム & レスポンシブ対応（最新版）
+- ✅ **Material 3 テーマ**: Avalonia Fluent テーマをベースに Material Design 3.0 のカラートークンを適用
 - ✅ **レスポンシブ対応**: タブレット・デスクトップ・小画面に最適化
 - ✅ **アクセシビリティ向上**: 直感的なボタン・カード・タイポグラフィ
-- ✅ **カスタムテーマ**: 青を基調とした統一感のあるカラーパレット
 - ✅ **ホバーエフェクト**: インタラクティブな操作フィードバック
 
 ### v2.3 GUI機能拡充
