@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Modbus\PLCUnifiedSimulator.Protocols.Modbus.csproj" />
+    <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Keyence\PLCUnifiedSimulator.Protocols.Keyence.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
     <!-- 非対話 CLI クライアント (CliClient) の統合テスト用参照 (#32)。 -->
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Console\PLCUnifiedSimulator.Console.csproj" />

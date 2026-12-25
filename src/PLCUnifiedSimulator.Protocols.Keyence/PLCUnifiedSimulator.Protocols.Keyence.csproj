@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>PLCUnifiedSimulator.Protocols.Keyence</PackageId>
+    <Description>Keyence KV series (SLMP / MC 3E compatible) client implementation for PLC Unified Simulator</Description>
+    <PackageTags>PLC;Keyence;SLMP;KV;Protocol</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
+  </ItemGroup>
+
+</Project>

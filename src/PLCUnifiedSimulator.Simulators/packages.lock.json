@@ -41,6 +41,12 @@
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.0, )"
         }
       },
+      "plcunifiedsimulator.protocols.keyence": {
+        "type": "Project",
+        "dependencies": {
+          "PLCUnifiedSimulator.Core": "[1.0.0, )"
+        }
+      },
       "plcunifiedsimulator.protocols.mitsubishi": {
         "type": "Project",
         "dependencies": {

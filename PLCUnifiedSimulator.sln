@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PLCUnifiedSimulator.GUI.Tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PLCUnifiedSimulator.Protocols.Modbus", "src\PLCUnifiedSimulator.Protocols.Modbus\PLCUnifiedSimulator.Protocols.Modbus.csproj", "{6F1C796E-EB18-43F4-B1E8-850F015EF2B0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PLCUnifiedSimulator.Protocols.Keyence", "src\PLCUnifiedSimulator.Protocols.Keyence\PLCUnifiedSimulator.Protocols.Keyence.csproj", "{6644C69A-B473-4A4C-9687-80896F598B8E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -143,6 +145,18 @@ Global
 		{6F1C796E-EB18-43F4-B1E8-850F015EF2B0}.Release|x64.Build.0 = Release|Any CPU
 		{6F1C796E-EB18-43F4-B1E8-850F015EF2B0}.Release|x86.ActiveCfg = Release|Any CPU
 		{6F1C796E-EB18-43F4-B1E8-850F015EF2B0}.Release|x86.Build.0 = Release|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Debug|x64.Build.0 = Debug|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Debug|x86.Build.0 = Debug|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Release|x64.ActiveCfg = Release|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Release|x64.Build.0 = Release|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Release|x86.ActiveCfg = Release|Any CPU
+		{6644C69A-B473-4A4C-9687-80896F598B8E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -150,5 +164,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{4AB5B7A5-BF80-4E88-9D2A-2DA4D0ADCCD6} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{6F1C796E-EB18-43F4-B1E8-850F015EF2B0} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{6644C69A-B473-4A4C-9687-80896F598B8E} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
