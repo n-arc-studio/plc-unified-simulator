@@ -7,13 +7,20 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
+  <!-- 全プロジェクト共通のアセンブリメタデータ (#40)。
+       パッケージ配布の有無（IsPackable）に関係なく設定し、GUI/Console の exe にも
+       Windows のファイルプロパティへ正しい製品名・バージョン・著作権が出るようにする。 -->
+  <PropertyGroup>
+    <Product>PLC Unified Simulator</Product>
+    <Company>PLCUnifiedSimulator</Company>
+    <Authors>PLCUnifiedSimulator</Authors>
+    <Copyright>Copyright © PLCUnifiedSimulator Contributors</Copyright>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
   <!-- ライブラリ共通の NuGet メタデータ (#31)。
        Console / GUI / Tests は各 csproj で IsPackable=false にして除外する。 -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
-    <Authors>PLCUnifiedSimulator</Authors>
-    <Company>PLCUnifiedSimulator</Company>
-    <Product>PLC Unified Simulator</Product>
-    <Version>1.0.0</Version>
     <RepositoryUrl>https://github.com/n-arc-studio/plc-unified-simulator</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

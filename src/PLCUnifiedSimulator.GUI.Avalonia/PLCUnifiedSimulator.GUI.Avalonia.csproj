@@ -12,7 +12,19 @@
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <!-- アプリ（GUI）は NuGet 配布対象外 (#31)。 -->
     <IsPackable>false</IsPackable>
+
+    <!-- 配布品質の向上 (#40): 独自アイコン・ファイルプロパティ。
+         Version/Product/Company/Authors/Copyright は Directory.Build.props で共通化。 -->
+    <AssemblyTitle>PLC Unified Simulator</AssemblyTitle>
+    <Description>PLC Unified Simulator GUI (Avalonia)</Description>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Assets 配下（app.ico / app.png）を Avalonia リソースとして埋め込み、
+         ウィンドウアイコン（avares://）から参照できるようにする (#40)。 -->
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Avalonia 12.2.x（サポート中の最新安定系列）。11.1.0 はパッチ提供対象外だった (#43)。 -->

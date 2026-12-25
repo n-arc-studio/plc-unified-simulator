@@ -133,6 +133,7 @@ public partial class MainWindowViewModel : ViewModelBase
         LogMessages.Add("Application started");
         LoadAvailableSeries();
         UpdateSystemStatus();
+        LoadSettings(); // 保存済みの UI 状態を復元 (#40)
         StartAutoRefresh();
 
         // ログメッセージの変更を監視してプレビューとフィルタリングを更新
