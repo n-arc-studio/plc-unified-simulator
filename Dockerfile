@@ -1,6 +1,6 @@
 # PLC Unified Simulator OPC UA サーバ (#47)
 # シミュレータ群を OPC UA サーバとして公開するコンテナイメージ。
-# release.yml の docker ジョブ（context: . / linux/amd64,linux/arm64）からビルドされる。
+# ci.yml の docker ジョブ（context: . / linux/amd64,linux/arm64 → GHCR）からビルドされる。
 
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src

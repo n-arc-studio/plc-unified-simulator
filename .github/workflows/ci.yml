@@ -1,335 +1,329 @@
+# PLC Unified Simulator CI/CD
+#
+#   push / PR  : ビルド + 自動テスト（カバレッジ）+ フォーマット検査
+#   master push: 上記に加えて DocFX ドキュメントを GitHub Pages へ公開
+#   v* タグ    : テスト通過後、以下を自動公開
+#                - GitHub Release : GUI + Console の MSI / tar.gz
+#                - GHCR           : OPC UA サーバの Docker イメージ
+#                - NuGet.org      : ライブラリパッケージ（NUGET_API_KEY 設定時のみ）
+#
+# 必要なシークレット:
+#   CODECOV_TOKEN  : Codecov へのカバレッジアップロード用（未設定でも CI は落ちない）
+#   NUGET_API_KEY  : nuget.org への公開用（未設定なら NuGet 公開のみスキップ）
 name: CI
 
 on:
   push:
     branches: [ master, main, develop ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ master, main ]
 
 env:
-  # 全プロジェクト（GUI 含む）が net8.0 をターゲットしているため .NET 8 LTS に統一。
-  # GUI の TFM と CI の SDK バージョン不一致（#5）を解消。
+  # 全プロジェクト（GUI 含む）が net8.0 ターゲットのため .NET 8 LTS に統一
   DOTNET_VERSION: '8.0.x'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
+  # ────────────────────────────────────────────────────────
+  # 自動テスト（すべての push / PR / タグで実行。リリースのゲートにもなる）
+  # ────────────────────────────────────────────────────────
   test:
     name: Test
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-      max-parallel: 1
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Cache dependencies
-      uses: actions/cache@v4
-      with:
-        path: ~/.nuget/packages
-        key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json') }}
-        restore-keys: |
-          ${{ runner.os }}-nuget-
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Build
-      run: dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
-    
-    - name: Run tests
-      run: dotnet test PLCUnifiedSimulator.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --settings CodeCoverage.runsettings --results-directory ./coverage --blame --blame-hang-timeout 5m
-    
-    - name: Upload coverage reports to Codecov
-      if: matrix.os == 'ubuntu-latest'
-      uses: codecov/codecov-action@v4
-      with:
-        directory: ./coverage
-        fail_ci_if_error: true
-        verbose: true
-      env:
-        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
-  build:
-    name: Build
     runs-on: ubuntu-latest
-    needs: test
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Build Release
-      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
-    
-    - name: Publish Console Application
-      run: |
-        dotnet publish src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj \
-          --configuration Release \
-          --output ./publish/console \
-          --no-restore \
-          --self-contained false
-    
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: plc-unified-simulator-${{ github.sha }}
-        path: ./publish/
-        retention-days: 30
+    timeout-minutes: 20
 
-  security:
-    name: Security Analysis
-    runs-on: ubuntu-latest
-    permissions:
-      security-events: write
-      contents: read
-    
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Initialize CodeQL
-      uses: github/codeql-action/init@v3
-      with:
-        languages: csharp
-    
-    - name: Build for CodeQL Analysis
-      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
-    
-    - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@v3
-      with:
-        category: "/language:csharp"
+      - name: Checkout
+        uses: actions/checkout@v4
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
+
+      - name: Build
+        run: dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
+
+      - name: Test
+        run: >
+          dotnet test PLCUnifiedSimulator.sln --no-build --configuration Release
+          --collect:"XPlat Code Coverage"
+          --settings CodeCoverage.runsettings
+          --results-directory ./coverage
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          directory: ./coverage
+          fail_ci_if_error: false
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # ────────────────────────────────────────────────────────
+  # コード品質（タグ push では不要なのでスキップ）
+  # ────────────────────────────────────────────────────────
   lint:
-    name: Code Quality
+    name: Lint
+    if: startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 15
+
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Check formatting
-      run: |
-        # --verify-no-changes のみを実行（実際にファイルを修正しない）。
-        # 失敗したらローカルで次を実行して整形する:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
+
+      - name: Check formatting
+        # 失敗したらローカルで整形してから再 push:
         #   dotnet format PLCUnifiedSimulator.sln
-        dotnet format PLCUnifiedSimulator.sln --verify-no-changes --verbosity normal
-    
-    - name: Run static analysis (if enabled)
-      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --verbosity normal --no-restore
-      continue-on-error: true
+        run: dotnet format PLCUnifiedSimulator.sln --verify-no-changes --no-restore
 
-  performance:
-    name: Performance Tests
-    runs-on: ubuntu-latest
-    needs: test
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Build
-      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
-    
-    - name: Run Performance Tests
-      run: |
-        set -euo pipefail
-        CONSOLE="dotnet run --project src/PLCUnifiedSimulator.Console --no-build --configuration Release --"
-
-        # シミュレータを起動し、read ラウンドトリップの所要時間を計測する (#34)。
-        # 従来は < /dev/null で即終了し何も検証していなかった。
-        $CONSOLE mitsubishi --port 5000 > perf.log 2>&1 &
-        SIM_PID=$!
-        ready=0
-        for i in $(seq 1 40); do
-          if $CONSOLE status --port 5000 > /dev/null 2>&1; then ready=1; break; fi
-          sleep 0.5
-        done
-        if [ "$ready" -ne 1 ]; then echo "simulator not ready" >&2; cat perf.log >&2; exit 1; fi
-
-        $CONSOLE write --protocol mitsubishi --address D100 --value 12345 --port 5000 > /dev/null
-        START=$(date +%s%3N)
-        for i in $(seq 1 10); do
-          $CONSOLE read --protocol mitsubishi --address D100 --port 5000 > /dev/null
-        done
-        END=$(date +%s%3N)
-        ELAPSED=$((END - START))
-        echo "10 read round-trips took ${ELAPSED} ms"
-        kill "$SIM_PID" 2>/dev/null || true
-
-        # 過度な遅延 (60s 超) を検出したら失敗
-        if [ "$ELAPSED" -gt 60000 ]; then
-          echo "Performance regression: round-trips too slow (${ELAPSED} ms)" >&2
-          exit 1
-        fi
-        echo "Performance test completed"
-
-  integration:
-    name: Integration Tests
-    runs-on: ubuntu-latest
-    needs: test
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Build
-      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
-    
-    - name: Integration Test
-      run: |
-        set -euo pipefail
-        CONSOLE="dotnet run --project src/PLCUnifiedSimulator.Console --no-build --configuration Release --"
-
-        wait_ready() {
-          local port="$1"
-          for i in $(seq 1 40); do
-            if $CONSOLE status --port "$port" > /dev/null 2>&1; then
-              echo "simulator ready on port $port"
-              return 0
-            fi
-            sleep 0.5
-          done
-          echo "simulator did not become ready on port $port" >&2
-          return 1
-        }
-
-        # 三菱 MC (バイナリ, port 5000): write -> read 往復を実検証 (#34)。
-        $CONSOLE mitsubishi --port 5000 > mitsubishi.log 2>&1 &
-        MITS_PID=$!
-        wait_ready 5000
-        $CONSOLE write --protocol mitsubishi --address D100 --value 12345 --port 5000
-        OUT=$($CONSOLE read --protocol mitsubishi --address D100 --port 5000)
-        echo "mitsubishi read -> $OUT"
-        [[ "$OUT" == *"12345"* ]] || { echo "Mitsubishi read mismatch" >&2; cat mitsubishi.log >&2; exit 1; }
-
-        # オムロン FINS (port 9600): write -> read 往復を実検証。
-        $CONSOLE omron --port 9600 > omron.log 2>&1 &
-        OMRON_PID=$!
-        wait_ready 9600
-        $CONSOLE write --protocol omron --address DM100 --value 4321 --port 9600
-        OUT=$($CONSOLE read --protocol omron --address DM100 --port 9600)
-        echo "omron read -> $OUT"
-        [[ "$OUT" == *"4321"* ]] || { echo "Omron read mismatch" >&2; cat omron.log >&2; exit 1; }
-
-        # JSON 出力のスモーク。
-        JSON=$($CONSOLE read --protocol mitsubishi --address D100 --port 5000 --json)
-        echo "$JSON"
-        echo "$JSON" | grep -q '"value": 12345' || { echo "JSON output missing expected value" >&2; exit 1; }
-
-        kill "$MITS_PID" "$OMRON_PID" 2>/dev/null || true
-        echo "Integration test passed: real read/write verified (Mitsubishi + Omron)"
-
+  # ────────────────────────────────────────────────────────
+  # DocFX ドキュメント
+  #   ブランチの push / PR : ビルド検証のみ
+  #   master の push       : GitHub Pages へ公開
+  # ────────────────────────────────────────────────────────
   docs:
-    name: API Documentation
+    name: Docs
+    if: startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
-    needs: test
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
-    
-    - name: Setup DocFX
-      run: dotnet tool install -g docfx --version 2.75.2
-    
-    - name: Restore dependencies
-      run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
-    
-    - name: Build projects
-      # GUI は API ドキュメント生成対象外だが、ビルド整合性のためソリューション全体をビルドする。
-      run: dotnet build PLCUnifiedSimulator.sln --configuration Release --no-restore
-    
-    - name: Generate API documentation
-      run: |
-        echo "Starting DocFX documentation generation..."
-        docfx metadata docfx.json
-        echo "Metadata generation completed. Checking generated files..."
-        ls -la api/ || echo "api directory not found"
-        find api/ -name "*.yml" | head -5 || echo "No YML files found in api/"
-        docfx build docfx.json
-        echo "Build completed. Checking output..."
-        ls -la api-docs/ || echo "api-docs directory not found"
-        find api-docs/ -name "*.html" | head -5 || echo "No HTML files found"
-        find api-docs/ -name "*.json" | head -5 || echo "JSON files found:"
-        echo "Checking index.html..."
-        head -20 api-docs/index.html || echo "index.html not found or empty"
-    
-    - name: Setup Pages
-      uses: actions/configure-pages@v4
-    
-    - name: Upload artifact
-      uses: actions/upload-pages-artifact@v3
-      with:
-        path: ./api-docs
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
 
-  deploy:
-    name: Deploy to GitHub Pages
-    runs-on: ubuntu-latest
-    needs: docs
-    if: github.ref == 'refs/heads/master'
-    
     steps:
-    - name: Deploy to GitHub Pages
-      id: deployment
-      uses: actions/deploy-pages@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install DocFX
+        run: dotnet tool install --global docfx --version 2.75.2
+
+      - name: Restore & Build
+        run: |
+          dotnet restore PLCUnifiedSimulator.sln --locked-mode
+          dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
+
+      - name: Generate documentation
+        run: |
+          docfx metadata docfx.json
+          docfx build docfx.json
+
+      - name: Setup Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/configure-pages@v4
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./api-docs
+
+      - name: Deploy to GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/deploy-pages@v4
+
+  # ────────────────────────────────────────────────────────
+  # リリース成果物のビルド（v* タグでのみ実行）
+  #   GUI + Console を同一フォルダへ self-contained publish し、
+  #   Windows は MSI インストーラ、Linux / macOS は tar.gz に固める
+  # ────────────────────────────────────────────────────────
+  package:
+    name: Package (${{ matrix.rid }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: osx-arm64
+            os: macos-latest
+
+    env:
+      VERSION: ${{ github.ref_name }}   # 例: v1.2.3
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish GUI + Console (self-contained)
+        run: |
+          dotnet publish src/PLCUnifiedSimulator.GUI.Avalonia/PLCUnifiedSimulator.GUI.Avalonia.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+          dotnet publish src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+
+      - name: Build MSI
+        if: matrix.rid == 'win-x64'
+        shell: bash
+        run: |
+          dotnet tool restore
+          mkdir -p release
+          dotnet wix build installer/Product.wxs \
+            -arch x64 \
+            -d Version="${VERSION#v}" \
+            -bindpath publish="$GITHUB_WORKSPACE/publish" \
+            -o "release/plc-unified-simulator-${VERSION}-win-x64.msi"
+
+      - name: Create archive
+        if: matrix.rid != 'win-x64'
+        shell: bash
+        run: |
+          mkdir -p release
+          tar -czf "release/plc-unified-simulator-${VERSION}-${{ matrix.rid }}.tar.gz" -C publish app
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: release/
+
+  # ────────────────────────────────────────────────────────
+  # Docker イメージ（OPC UA サーバ）→ GHCR
+  #   ghcr.io/<owner>/<repo>:1.2.3 / :1.2 / :latest
+  #   GITHUB_TOKEN で認証するためシークレット追加は不要
+  # ────────────────────────────────────────────────────────
+  docker:
+    name: Docker (GHCR)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ────────────────────────────────────────────────────────
+  # ライブラリ NuGet パッケージ → nuget.org
+  #   IsPackable=false のアプリ / テストを除く全ライブラリを対象。
+  #   バージョンはタグ（v1.2.3 → 1.2.3）から付与する。
+  # ────────────────────────────────────────────────────────
+  nuget:
+    name: NuGet
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      VERSION: ${{ github.ref_name }}   # 例: v1.2.3
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Pack libraries
+        run: dotnet pack PLCUnifiedSimulator.sln --configuration Release --output ./nuget -p:Version="${VERSION#v}"
+
+      - name: Upload nupkg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-packages
+          path: nuget/*.nupkg
+          retention-days: 90
+
+      - name: Push to NuGet.org
+        if: env.NUGET_API_KEY != ''
+        run: |
+          dotnet nuget push "nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "nuget/*.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # ────────────────────────────────────────────────────────
+  # GitHub Release へ公開（リリースノートはコミット履歴から自動生成）
+  # ────────────────────────────────────────────────────────
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: packages/*

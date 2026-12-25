@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PLC Unified Simulator Windows インストーラ (MSI) 定義。
+  WiX Toolset v4 スキーマ（v5 / v6 / v7 でも同一名前空間）で記述。
+
+  CI からのビルド例（.github/workflows/ci.yml の package ジョブ）:
+    dotnet tool restore
+    dotnet wix build installer/Product.wxs -arch x64 \
+      -d Version=1.0.0 \
+      -bindpath publish=<ワークスペース>/publish \
+      -o release/plc-unified-simulator-<version>-win-x64.msi
+
+  publish/app に GUI と Console の self-contained 出力を揃えておくと、
+  それらがそのまま [Program Files]\PLC Unified Simulator にインストールされる。
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="PLC Unified Simulator"
+           Manufacturer="PLCUnifiedSimulator"
+           Version="$(var.Version)"
+           UpgradeCode="d8f3a1c4-7e2b-4b9a-8c5d-6f1e0a9b2c3d"
+           Scope="perMachine">
+
+    <!-- 同一 UpgradeCode の新版本へ自動アップグレード / ダウングレード防止 -->
+    <MajorUpgrade DowngradeErrorMessage="より新しいバージョンの [ProductName] が既にインストールされています。" />
+
+    <!-- キャビネットを MSI に埋め込み（単一ファイル配布） -->
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="Complete" Level="1">
+      <ComponentGroupRef Id="ApplicationFiles" />
+      <ComponentGroupRef Id="StartMenuShortcuts" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PLC Unified Simulator" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="PLC Unified Simulator" />
+    </StandardDirectory>
+  </Fragment>
+
+  <!-- publish/app 配下を再帰的に取り込む（.pdb は同梱しない） -->
+  <Fragment>
+    <ComponentGroup Id="ApplicationFiles" Directory="INSTALLFOLDER">
+      <Files Include="!(bindpath.publish)\app\**">
+        <Exclude Files="!(bindpath.publish)\app\**\*.pdb" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- スタートメニューショートカット（GUI）。
+       HKCU のレジストリ値でインストール状態を追跡し、アンインストール時に
+       ショートカットフォルダごと削除する。 -->
+  <Fragment>
+    <ComponentGroup Id="StartMenuShortcuts" Directory="ApplicationProgramsFolder">
+      <Component>
+        <Shortcut Id="GuiShortcut"
+                  Name="PLC Unified Simulator"
+                  Target="[INSTALLFOLDER]PLCUnifiedSimulator.GUI.Avalonia.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\PLCUnifiedSimulator"
+                       Name="installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

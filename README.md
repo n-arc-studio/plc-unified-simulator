@@ -1,7 +1,6 @@
 # PLC Unified Simulator
 
 [![CI](https://github.com/n-arc-studio/plc-unified-simulator/workflows/CI/badge.svg)](https://github.com/n-arc-studio/plc-unified-simulator/actions/workflows/ci.yml)
-[![Release](https://github.com/n-arc-studio/plc-unified-simulator/workflows/Release/badge.svg)](https://github.com/n-arc-studio/plc-unified-simulator/actions/workflows/release.yml)
 [![codecov](https://codecov.io/gh/n-arc-studio/plc-unified-simulator/branch/master/graph/badge.svg)](https://codecov.io/gh/n-arc-studio/plc-unified-simulator)
 [![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
