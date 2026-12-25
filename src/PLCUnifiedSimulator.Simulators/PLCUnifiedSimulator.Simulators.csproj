@@ -15,6 +15,7 @@
     <ProjectReference Include="..\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />
+    <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Modbus\PLCUnifiedSimulator.Protocols.Modbus.csproj" />
   </ItemGroup>
 
 </Project>

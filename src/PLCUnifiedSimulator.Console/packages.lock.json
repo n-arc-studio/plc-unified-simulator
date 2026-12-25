@@ -132,6 +132,12 @@
           "PLCUnifiedSimulator.Core": "[1.0.0, )"
         }
       },
+      "plcunifiedsimulator.protocols.modbus": {
+        "type": "Project",
+        "dependencies": {
+          "PLCUnifiedSimulator.Core": "[1.0.0, )"
+        }
+      },
       "plcunifiedsimulator.protocols.omron": {
         "type": "Project",
         "dependencies": {
@@ -143,6 +149,7 @@
         "dependencies": {
           "PLCUnifiedSimulator.Core": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Mitsubishi": "[1.0.0, )",
+          "PLCUnifiedSimulator.Protocols.Modbus": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Omron": "[1.0.0, )"
         }
       }
