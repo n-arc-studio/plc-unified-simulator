@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using PLCUnifiedSimulator.Core;
 using PLCUnifiedSimulator.Protocols.Mitsubishi;
 using PLCUnifiedSimulator.Simulators;
 
@@ -17,14 +18,27 @@ public partial class PLCSimulatorConsole
     private static ILogger? _logger;
 
     /// <summary>三菱MCプロトコルのシミュレータを起動し、Ctrl+C まで実行する。</summary>
-    public static async Task RunMitsubishiSimulatorAsync(int port, string seriesName, IServiceProvider serviceProvider)
+    /// <param name="scenarioPath">適用するシナリオファイルのパス（省略可、#28）</param>
+    /// <param name="snapshotOutPath">停止時にスナップショットを保存するパス（省略可、#28）</param>
+    public static async Task RunMitsubishiSimulatorAsync(int port, string seriesName, IServiceProvider serviceProvider, string? scenarioPath = null, string? snapshotOutPath = null)
     {
         _logger = serviceProvider.GetRequiredService<ILogger<PLCSimulatorConsole>>();
 
-        _logger.LogInformation("三菱MCプロトコルシミュレータを開始します - ポート: {Port}, シリーズ: {Series}", port, seriesName);
-
         try
         {
+            // シナリオ指定があれば先に読み込み、シリーズ指定があれば採用 (#28)
+            SimulationScenario? scenario = null;
+            if (scenarioPath != null)
+            {
+                scenario = ScenarioIO.LoadScenario(scenarioPath);
+                if (!string.IsNullOrEmpty(scenario.Series))
+                {
+                    seriesName = scenario.Series;
+                }
+            }
+
+            _logger.LogInformation("三菱MCプロトコルシミュレータを開始します - ポート: {Port}, シリーズ: {Series}", port, seriesName);
+
             // シリーズ名の解析
             if (!Enum.TryParse<MitsubishiPLCSeries>(seriesName, out var series))
             {
@@ -35,6 +49,14 @@ public partial class PLCSimulatorConsole
 
             // シミュレータの作成と開始
             var simulator = new MitsubishiMCSimulator(series, _logger);
+
+            // シナリオ適用（指定時はデフォルトテストデータではなくシナリオの値を優先）
+            if (scenario != null)
+            {
+                ScenarioIO.ApplyScenario(simulator, scenario);
+                _logger.LogInformation("シナリオ '{Name}' を適用しました ({Count} デバイス)", scenario.Name, scenario.Devices.Count);
+            }
+
             await simulator.StartAsync(port);
             _runningSimulators[series] = simulator;
 
@@ -42,11 +64,21 @@ public partial class PLCSimulatorConsole
             System.Console.WriteLine($"✓ {series} シミュレータがポート {port} で開始されました");
             System.Console.WriteLine("Ctrl+C で停止します...");
 
-            // テストデータを設定
-            await SetDefaultTestData(simulator, series);
+            // テストデータを設定（シナリオ指定時はスキップ）
+            if (scenario == null)
+            {
+                await SetDefaultTestData(simulator, series);
+            }
 
             // 終了待機
             await WaitForCancellationAsync();
+
+            // 停止時にスナップショットを保存 (#28)
+            if (snapshotOutPath != null)
+            {
+                await simulator.SaveSnapshotAsync(snapshotOutPath);
+                System.Console.WriteLine($"✓ スナップショットを保存しました: {snapshotOutPath}");
+            }
         }
         catch (OperationCanceledException)
         {
@@ -64,7 +96,9 @@ public partial class PLCSimulatorConsole
     }
 
     /// <summary>オムロンFINSプロトコルのシミュレータを起動し、Ctrl+C まで実行する。</summary>
-    public static async Task RunOmronSimulatorAsync(int port, IServiceProvider serviceProvider)
+    /// <param name="scenarioPath">適用するシナリオファイルのパス（省略可、#28）</param>
+    /// <param name="snapshotOutPath">停止時にスナップショットを保存するパス（省略可、#28）</param>
+    public static async Task RunOmronSimulatorAsync(int port, IServiceProvider serviceProvider, string? scenarioPath = null, string? snapshotOutPath = null)
     {
         _logger = serviceProvider.GetRequiredService<ILogger<PLCSimulatorConsole>>();
 
@@ -72,8 +106,18 @@ public partial class PLCSimulatorConsole
 
         try
         {
+            // シナリオ指定があれば読み込み (#28)
+            SimulationScenario? scenario = scenarioPath != null ? ScenarioIO.LoadScenario(scenarioPath) : null;
+
             // シミュレータの作成と開始
             var simulator = OmronPLCSimulatorFactory.CreateSimulator(_logger);
+
+            if (scenario != null)
+            {
+                ScenarioIO.ApplyScenario(simulator, scenario);
+                _logger.LogInformation("シナリオ '{Name}' を適用しました ({Count} デバイス)", scenario.Name, scenario.Devices.Count);
+            }
+
             await simulator.StartAsync(port);
             _runningOmronSimulator = simulator;
 
@@ -81,11 +125,21 @@ public partial class PLCSimulatorConsole
             System.Console.WriteLine($"✓ オムロンFINSシミュレータがポート {port} で開始されました");
             System.Console.WriteLine("Ctrl+C で停止します...");
 
-            // テストデータを設定
-            await SetDefaultTestDataForOmron(simulator);
+            // テストデータを設定（シナリオ指定時はスキップ）
+            if (scenario == null)
+            {
+                await SetDefaultTestDataForOmron(simulator);
+            }
 
             // 終了待機
             await WaitForCancellationAsync();
+
+            // 停止時にスナップショットを保存 (#28)
+            if (snapshotOutPath != null)
+            {
+                await simulator.SaveSnapshotAsync(snapshotOutPath);
+                System.Console.WriteLine($"✓ スナップショットを保存しました: {snapshotOutPath}");
+            }
         }
         catch (OperationCanceledException)
         {

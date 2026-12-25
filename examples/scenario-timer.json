@@ -1,0 +1,12 @@
+{
+  "name": "タイマ動作テスト",
+  "protocol": "Mitsubishi",
+  "series": "QJ71E71_Binary_Station1",
+  "devices": [
+    { "type": "D", "address": 100, "value": 1234, "format": "short" },
+    { "type": "D", "address": 101, "value": 5678, "format": "short" },
+    { "type": "M", "address": 10, "value": true },
+    { "type": "M", "address": 11, "value": false },
+    { "type": "TN", "address": 1, "value": 50 }
+  ]
+}

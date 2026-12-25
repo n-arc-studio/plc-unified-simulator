@@ -531,6 +531,28 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Scenario Persistence (#28) -->
+                    <Border Classes="card" Margin="0,0,0,24">
+                        <StackPanel>
+                            <TextBlock Text="シナリオ（永続化）" Classes="title-large" Margin="0,0,0,20"/>
+                            <TextBlock Text="JSON シナリオファイルを読み込み / 保存できます。読み込みは選択中のシミュレータに適用されます。"
+                                      Classes="body-medium"
+                                      Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                      Margin="0,0,0,12"/>
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                <TextBox Grid.Column="0" Text="{Binding ScenarioPath}" Classes="modern"
+                                        PlaceholderText="シナリオファイルパス (例: examples/scenario-timer.json)"
+                                        Margin="0,0,12,0"/>
+                                <Button Grid.Column="1" Classes="tonal" Content="読み込み"
+                                       Command="{Binding LoadScenarioCommand}" Margin="0,0,8,0"/>
+                                <Button Grid.Column="2" Classes="outlined" Content="保存"
+                                       Command="{Binding SaveScenarioCommand}" Margin="0,0,8,0"/>
+                                <Button Grid.Column="3" Classes="outlined" Content="スナップショット"
+                                       Command="{Binding SaveSnapshotCommand}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Recent Logs Preview -->
                     <Border Classes="card">
                         <StackPanel>

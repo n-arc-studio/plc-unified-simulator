@@ -38,13 +38,13 @@ class Program
                     var mitsubishiArgs = ParseMitsubishiArgs(args);
                     logger.LogInformation("三菱MCプロトコルシミュレータを開始します - ポート: {Port}, シリーズ: {Series}",
                         mitsubishiArgs.Port, mitsubishiArgs.Series);
-                    await PLCSimulatorConsole.RunMitsubishiSimulatorAsync(mitsubishiArgs.Port, mitsubishiArgs.Series, serviceProvider);
+                    await PLCSimulatorConsole.RunMitsubishiSimulatorAsync(mitsubishiArgs.Port, mitsubishiArgs.Series, serviceProvider, mitsubishiArgs.Scenario, mitsubishiArgs.SnapshotOut);
                     break;
 
                 case "omron":
-                    var omronPort = ParseOmronArgs(args);
-                    logger.LogInformation("オムロンFINSプロトコルシミュレータを開始します - ポート: {Port}", omronPort);
-                    await PLCSimulatorConsole.RunOmronSimulatorAsync(omronPort, serviceProvider);
+                    var omronArgs = ParseOmronArgs(args);
+                    logger.LogInformation("オムロンFINSプロトコルシミュレータを開始します - ポート: {Port}", omronArgs.Port);
+                    await PLCSimulatorConsole.RunOmronSimulatorAsync(omronArgs.Port, serviceProvider, omronArgs.Scenario, omronArgs.SnapshotOut);
                     break;
 
                 default:
@@ -63,10 +63,12 @@ class Program
         return 0;
     }
 
-    private static (int Port, string Series) ParseMitsubishiArgs(string[] args)
+    private static (int Port, string Series, string? Scenario, string? SnapshotOut) ParseMitsubishiArgs(string[] args)
     {
         int port = 5000;
         string series = "QJ71E71_Binary_Station1";
+        string? scenario = null;
+        string? snapshotOut = null;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -96,17 +98,43 @@ class Program
                     }
                     break;
 
+                case "--scenario":
+                    if (i + 1 < args.Length)
+                    {
+                        scenario = args[i + 1];
+                        i++;
+                    }
+                    else
+                    {
+                        throw new ArgumentException("Scenario file path is required");
+                    }
+                    break;
+
+                case "--snapshot-out":
+                    if (i + 1 < args.Length)
+                    {
+                        snapshotOut = args[i + 1];
+                        i++;
+                    }
+                    else
+                    {
+                        throw new ArgumentException("Snapshot file path is required");
+                    }
+                    break;
+
                 default:
                     throw new ArgumentException($"Unknown option: {args[i]}");
             }
         }
 
-        return (port, series);
+        return (port, series, scenario, snapshotOut);
     }
 
-    private static int ParseOmronArgs(string[] args)
+    private static (int Port, string? Scenario, string? SnapshotOut) ParseOmronArgs(string[] args)
     {
         int port = 9600;
+        string? scenario = null;
+        string? snapshotOut = null;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -124,12 +152,36 @@ class Program
                     }
                     break;
 
+                case "--scenario":
+                    if (i + 1 < args.Length)
+                    {
+                        scenario = args[i + 1];
+                        i++;
+                    }
+                    else
+                    {
+                        throw new ArgumentException("Scenario file path is required");
+                    }
+                    break;
+
+                case "--snapshot-out":
+                    if (i + 1 < args.Length)
+                    {
+                        snapshotOut = args[i + 1];
+                        i++;
+                    }
+                    else
+                    {
+                        throw new ArgumentException("Snapshot file path is required");
+                    }
+                    break;
+
                 default:
                     throw new ArgumentException($"Unknown option: {args[i]}");
             }
         }
 
-        return port;
+        return (port, scenario, snapshotOut);
     }
 
     private static void ShowUsage()
@@ -166,9 +218,13 @@ class Program
         System.Console.WriteLine("MITSUBISHI OPTIONS:");
         System.Console.WriteLine("  --port <port>     Port number to listen on (default: 5000)");
         System.Console.WriteLine("  --series <series> PLC series to simulate (default: QJ71E71_Binary_Station1)");
+        System.Console.WriteLine("  --scenario <path> Load device initial values from a JSON scenario file");
+        System.Console.WriteLine("  --snapshot-out <path> Save a snapshot of all device values on shutdown");
         System.Console.WriteLine();
         System.Console.WriteLine("OMRON OPTIONS:");
         System.Console.WriteLine("  --port <port>     Port number to listen on (default: 9600)");
+        System.Console.WriteLine("  --scenario <path> Load device initial values from a JSON scenario file");
+        System.Console.WriteLine("  --snapshot-out <path> Save a snapshot of all device values on shutdown");
         System.Console.WriteLine();
         System.Console.WriteLine("AVAILABLE PLC SERIES:");
         var availableSeries = PLCUnifiedSimulator.Simulators.MitsubishiPLCSimulatorFactory.GetAvailableSeries();
@@ -181,6 +237,7 @@ class Program
         System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --port 5001");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --series FX5U_CPU_Binary --port 5002");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console omron --port 9601");
+        System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --scenario examples/scenario-timer.json");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console --help");
         System.Console.WriteLine();
         System.Console.WriteLine("  # client commands (against a running simulator):");

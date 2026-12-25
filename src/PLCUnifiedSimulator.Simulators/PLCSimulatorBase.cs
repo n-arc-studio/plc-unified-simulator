@@ -1,6 +1,8 @@
 ﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PLCUnifiedSimulator.Core;
@@ -205,6 +207,69 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
         }
         _logger.LogDebug("デバイス {DeviceKey} の値が見つかりません", key);
         return null;
+    }
+
+    /// <summary>
+    /// JSON シナリオファイルを読み込み、デバイス初期値として適用します (#28)。
+    /// </summary>
+    /// <param name="path">シナリオファイルのパス</param>
+    public virtual async Task LoadScenarioAsync(string path)
+    {
+        var scenario = await Task.Run(() => ScenarioIO.LoadScenario(path));
+        ScenarioIO.ApplyScenario(this, scenario);
+        _logger.LogInformation("シナリオ '{Name}' を読み込みました ({Count} デバイス): {Path}",
+            scenario.Name, scenario.Devices.Count, path);
+    }
+
+    /// <summary>
+    /// 現在のデバイス値をシナリオファイルとして保存します (#28)。
+    /// </summary>
+    /// <param name="path">保存先パス</param>
+    /// <param name="name">シナリオ名（省略時は "scenario"）</param>
+    public virtual async Task SaveScenarioAsync(string path, string? name = null)
+    {
+        var scenario = CaptureCurrentState(name ?? "scenario");
+        await Task.Run(() => ScenarioIO.SaveScenario(path, scenario));
+        _logger.LogInformation("シナリオを保存しました ({Count} デバイス): {Path}", scenario.Devices.Count, path);
+    }
+
+    /// <summary>
+    /// 実行後の全デバイス値をスナップショットとして保存します (#28)。
+    /// </summary>
+    /// <param name="path">保存先パス</param>
+    /// <param name="name">スナップショット名（省略時はタイムスタンプ付き）</param>
+    public virtual async Task SaveSnapshotAsync(string path, string? name = null)
+    {
+        var snapshot = CaptureCurrentState(name ?? $"snapshot-{DateTime.Now:yyyyMMdd-HHmmss}");
+        await Task.Run(() => ScenarioIO.SaveScenario(path, snapshot));
+        _logger.LogInformation("スナップショットを保存しました ({Count} デバイス): {Path}", snapshot.Devices.Count, path);
+    }
+
+    /// <summary>
+    /// 現在のメモリ内容を <see cref="SimulationScenario"/> に写像します。
+    /// </summary>
+    private SimulationScenario CaptureCurrentState(string name)
+    {
+        var scenario = new SimulationScenario
+        {
+            Name = name,
+            Protocol = Protocol.ProtocolName,
+        };
+
+        foreach (var (key, bytes) in _deviceMemory)
+        {
+            var match = Regex.Match(key, "^([A-Za-z]+)(\\d+)$");
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var type = match.Groups[1].Value;
+            var address = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+            scenario.Devices.Add(ScenarioDevice.FromBytes(type, address, bytes));
+        }
+
+        return scenario;
     }
 
     /// <summary>
