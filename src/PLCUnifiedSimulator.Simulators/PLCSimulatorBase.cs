@@ -41,6 +41,16 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
     public bool IsRunning => _isRunning;
 
     /// <summary>
+    /// TCP シミュレータが実際にバインドしたポート番号。port 0 指定で獲得したエフェメラルポートを参照できる (#26)。未起動時は 0。
+    /// </summary>
+    public int TcpPort { get; protected set; }
+
+    /// <summary>
+    /// UDP シミュレータが実際にバインドしたポート番号。port 0 指定で獲得したエフェメラルポートを参照できる (#26)。未起動時は 0。
+    /// </summary>
+    public int UdpPort { get; protected set; }
+
+    /// <summary>
     /// PLCSimulatorBaseクラスの新しいインスタンスを初期化します
     /// </summary>
     /// <param name="logger">ログ出力に使用するロガーインスタンス。nullの場合はNullLoggerを使用します。</param>
@@ -70,6 +80,7 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
             _cancellationTokenSource = new CancellationTokenSource();
             _tcpListener = new TcpListener(IPAddress.Any, port);
             _tcpListener.Start();
+            TcpPort = ((IPEndPoint)_tcpListener.LocalEndpoint).Port; // port 0 指定時は実際に獲得されたポート (#26)
             _isRunning = true;
 
             _logger.LogInformation("{ProtocolName} TCPシミュレータがポート {Port} で開始されました", Protocol.ProtocolName, port);
@@ -105,6 +116,7 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
             _logger.LogInformation("UDPシミュレータの開始を開始します: ポート {Port}", port);
             _cancellationTokenSource ??= new CancellationTokenSource();
             _udpListener = new UdpClient(port);
+            UdpPort = ((IPEndPoint)_udpListener.Client.LocalEndPoint!).Port; // port 0 指定時は実際に獲得されたポート (#26)
             _isUdpRunning = true;
             _isRunning = true;
 

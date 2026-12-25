@@ -464,8 +464,8 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         if (_stream != null)
         {
             await _stream.WriteAsync(request, cancellationToken);
-            // TCP はストリームでありフレーム分割・結合が起きるため、ヘッダのデータ長から 1 フレーム分を揃えて読む (#24)
-            return await ReadMcTcpFrameAsync(_stream, cancellationToken) ?? Array.Empty<byte>();
+            // TCP はストリームでありフレーム分割・結合が起きるため、ヘッダのデータ長から 1 フレーム分を揃えて読む (#24)。バイナリ/ASCII で長さフィールド位置が異なる (#26)
+            return await ReadMcTcpFrameAsync(_stream, _seriesInfo.IsBinaryProtocol, cancellationToken) ?? Array.Empty<byte>();
         }
 
         if (_udpClient != null)
@@ -548,34 +548,44 @@ public class MitsubishiMCProtocol : PLCProtocolBase
     }
 
     /// <summary>
-    /// MC プロトコル（バイナリ）の TCP フレームを、ヘッダのデータ長フィールドから総長を計算して 1 フレーム分揃えて読み取る。
-    /// TCP のフレーム分割・結合（ストリーム性）に耐えるための処理 (#24)。
+    /// MC プロトコルの TCP フレームを、ヘッダのデータ長フィールドから総長を計算して 1 フレーム分揃えて読み取る。
+    /// TCP のフレーム分割・結合（ストリーム性）に耐えるための処理 (#24)。バイナリと ASCII で長さフィールドの位置が異なる (#26)。
     /// </summary>
     /// <param name="stream">読み取り元のストリーム</param>
+    /// <param name="isBinary">true ならバイナリ 3E、false なら ASCII 3E</param>
     /// <param name="cancellationToken">取り消しトークン</param>
     /// <returns>読み取った 1 フレーム。接続が切断された場合は null。</returns>
-    private static async Task<byte[]?> ReadMcTcpFrameAsync(Stream stream, CancellationToken cancellationToken)
+    private static async Task<byte[]?> ReadMcTcpFrameAsync(Stream stream, bool isBinary, CancellationToken cancellationToken)
     {
-        // MC バイナリフレーム: サブヘッダ(4) + 固定長(5) + データ長(2, オフセット9) = 11 バイトのヘッダ。
-        // データ長フィールドはヘッダ以降のバイト数を示すため、総長 = 11 + データ長。
-        const int HeaderSize = 11;
+        // MC バイナリフレーム: サブヘッダ(4) + 固定長(5) + データ長(2, オフセット9) = 11 バイトのヘッダ。総長 = 11 + データ長。
+        // MC ASCII フレーム: 固定ヘッダ 18 文字（オフセット14 の 4 文字がデータ長）。総長 = 18 + データ長 (#26)。
+        var headerSize = isBinary ? 11 : MitsubishiAsciiCodec.ResponseHeaderLength;
 
-        var header = await ReadExactlyAsync(stream, HeaderSize, cancellationToken);
+        var header = await ReadExactlyAsync(stream, headerSize, cancellationToken);
         if (header == null)
         {
             return null; // 接続クローズ
         }
 
-        var dataLength = BitConverter.ToUInt16(header, 9);
+        int dataLength;
+        if (isBinary)
+        {
+            dataLength = BitConverter.ToUInt16(header, 9);
+        }
+        else if (!MitsubishiAsciiCodec.TryParseDataLength(header, header.Length, out dataLength))
+        {
+            return null; // ASCII ヘッダ解析不能
+        }
+
         var body = await ReadExactlyAsync(stream, dataLength, cancellationToken);
         if (body == null)
         {
             return null; // 途中で切断
         }
 
-        var frame = new byte[HeaderSize + dataLength];
-        Array.Copy(header, 0, frame, 0, HeaderSize);
-        Array.Copy(body, 0, frame, HeaderSize, dataLength);
+        var frame = new byte[headerSize + dataLength];
+        Array.Copy(header, 0, frame, 0, headerSize);
+        Array.Copy(body, 0, frame, headerSize, dataLength);
         return frame;
     }
 

@@ -19,10 +19,16 @@ public static class MitsubishiAsciiCodec
     public const string RequestSubHeader = "5000";
     public const string ResponseSubHeader = "D000";
 
+    // 応答データ長フィールドのオフセット（文字数）: "D000"(4)+net(2)+station(2)+moduleIO(4)+multidrop(2)
+    private const int RespDataLenOffset = 14;
+
     // 応答のオフセット（文字数）
     private const int RespErrCodeOffset = 18; // "D000"(4)+net(2)+station(2)+moduleIO(4)+multidrop(2)+dataLen(4)
     private const int RespErrCodeLength = 4;
     private const int RespMinLength = RespErrCodeOffset + RespErrCodeLength; // 22
+
+    /// <summary>応答の固定ヘッダ長（ペイロード前の文字数）。TCP フレーム境界判定に使用 (#26)。</summary>
+    public const int ResponseHeaderLength = RespErrCodeOffset; // 18
 
     // 要求コマンドのオフセット（文字数）
     private const int ReqCommandOffset = 18; // "5000"(4)+net(2)+station(2)+moduleIO(4)+multidrop(2)+dataLen(4)
@@ -217,5 +223,28 @@ public static class MitsubishiAsciiCodec
         {
             return Array.Empty<byte>();
         }
+    }
+
+    /// <summary>
+    /// ASCII フレームヘッダからペイロード長（文字数）を解析します。TCP ストリーム上のフレーム境界判定に使用します (#26)。
+    /// 要求（サブヘッダ "5000"）・応答（サブヘッダ "D000"）のいずれでも、オフセット 14 の 4 文字（16 進）がペイロード長です。
+    /// ヘッダは <see cref="ResponseHeaderLength"/> 文字以上必要です。
+    /// </summary>
+    public static bool TryParseDataLength(byte[] header, int headerLength, out int dataLength)
+    {
+        dataLength = 0;
+        if (headerLength < ResponseHeaderLength)
+        {
+            return false;
+        }
+
+        var text = Encoding.ASCII.GetString(header, 0, ResponseHeaderLength);
+        if (!text.StartsWith(RequestSubHeader, StringComparison.Ordinal) &&
+            !text.StartsWith(ResponseSubHeader, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return int.TryParse(text.Substring(RespDataLenOffset, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out dataLength);
     }
 }
