@@ -1,5 +1,7 @@
-﻿using System.Net.Sockets;
+﻿using System.Globalization;
+using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PLCUnifiedSimulator.Core;
@@ -26,6 +28,26 @@ public class MitsubishiMCProtocol : PLCProtocolBase
     {
         PLCSeries = series;
         _seriesInfo = MitsubishiPLCSeriesInfo.GetSeriesInfo(series);
+    }
+
+    private static readonly Regex DeviceAddressRegex = new(@"^([A-Za-z]+)(\d+)$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// アドレス文字列（例: "D100", "M0", "X16"）を <see cref="PLCAddress"/> に変換します (#45)。
+    /// </summary>
+    /// <param name="addressString">デバイスタイプ + 番号（例: D100）</param>
+    /// <returns>解析されたアドレス</returns>
+    /// <exception cref="ArgumentException">アドレス形式が不正な場合</exception>
+    public override PLCAddress ParseAddress(string addressString)
+    {
+        ArgumentNullException.ThrowIfNull(addressString);
+        var match = DeviceAddressRegex.Match(addressString.Trim());
+        if (!match.Success || !int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+        {
+            throw new ArgumentException($"三菱MCアドレス形式が不正です: '{addressString}'（例: D100, M0, X16）", nameof(addressString));
+        }
+
+        return new PLCAddress(match.Groups[1].Value.ToUpperInvariant(), number, 1);
     }
 
     public override async Task<bool> ConnectAsync(string ipAddress, int port, CancellationToken cancellationToken = default)

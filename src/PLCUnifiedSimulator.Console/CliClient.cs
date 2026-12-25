@@ -2,7 +2,6 @@
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using PLCUnifiedSimulator.Core;
 using PLCUnifiedSimulator.Protocols.Mitsubishi;
 using PLCUnifiedSimulator.Protocols.Omron;
@@ -33,8 +32,6 @@ public static class CliClient
     };
 
     private static readonly string[] SupportedFormats = { "short", "ushort", "int", "float", "bool", "hex" };
-
-    private static readonly Regex AddressRegex = new(@"^([A-Za-z]+)(\d+)$", RegexOptions.Compiled);
 
     /// <summary>
     /// 引数付きクライアントコマンドを 1 つ実行し、終了コードを返す。
@@ -79,9 +76,9 @@ public static class CliClient
 
     private static async Task<int> ReadAsync(CliOptions o, TextWriter stdout)
     {
-        // 接続前にアドレスを検証（不正なら connect せず 2 を返す）
-        var address = ParseAddress(o.Address!);
         var protocol = CreateProtocol(o);
+        // 接続前にアドレスを検証（不正なら connect せず 2 を返す）。パースはプロトコル側が担当 (#45)。
+        var address = protocol.ParseAddress(o.Address!);
         var port = o.Port ?? protocol.DefaultPort;
 
         bool connected = o.Udp
@@ -133,9 +130,10 @@ public static class CliClient
 
     private static async Task<int> WriteAsync(CliOptions o, TextWriter stdout)
     {
-        var address = ParseAddress(o.Address!);
-        var data = ParseValue(o.Value!);
         var protocol = CreateProtocol(o);
+        // アドレスのパースはプロトコル側が担当 (#45)。
+        var address = protocol.ParseAddress(o.Address!);
+        var data = ParseValue(o.Value!);
         var port = o.Port ?? protocol.DefaultPort;
 
         bool connected = o.Udp
@@ -313,17 +311,6 @@ public static class CliClient
 
         var available = string.Join(", ", Enum.GetNames<MitsubishiPLCSeries>());
         throw new CliArgumentException($"不明なシリーズ '{name}' です。利用可能: {available}");
-    }
-
-    private static PLCAddress ParseAddress(string raw)
-    {
-        var match = AddressRegex.Match(raw.Trim());
-        if (!match.Success)
-        {
-            throw new CliArgumentException($"アドレス形式が不正です: '{raw}'（例: D100, DM100, M100）");
-        }
-
-        return new PLCAddress(match.Groups[1].Value.ToUpperInvariant(), int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture), 1);
     }
 
     private static byte[] ParseValue(string raw)

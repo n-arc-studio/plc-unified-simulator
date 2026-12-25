@@ -74,6 +74,15 @@ public abstract class PLCProtocolBase : IPLCProtocol, IDisposable, IAsyncDisposa
     public abstract Task DisconnectAsync();
 
     /// <summary>
+    /// アドレス文字列をこのプロトコルの <see cref="PLCAddress"/> に変換します (#45)。
+    /// 各プロトコル実装で独自形式（"D100" / "DM100" / "40001" / "DB1.DBD0" 等）を解釈します。
+    /// </summary>
+    /// <param name="addressString">アドレス文字列</param>
+    /// <returns>解析されたアドレス</returns>
+    /// <exception cref="ArgumentException">アドレス文字列が不正な場合</exception>
+    public abstract PLCAddress ParseAddress(string addressString);
+
+    /// <summary>
     /// PLCからデータを読み取ります
     /// </summary>
     /// <param name="address">読み取り対象のPLCアドレス</param>

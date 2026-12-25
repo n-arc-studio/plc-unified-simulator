@@ -66,6 +66,15 @@ public interface IPLCProtocol
     Task<bool> WriteMultipleAsync(IEnumerable<(PLCAddress Address, byte[] Data)> data, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// アドレス文字列をこのプロトコルの <see cref="PLCAddress"/> に変換します (#45)。
+    /// パース責任は各プロトコル実装に持たせます（例: "D100" / "40001" / "DB1.DBD0"）。
+    /// </summary>
+    /// <param name="addressString">アドレス文字列</param>
+    /// <returns>解析されたアドレス</returns>
+    /// <exception cref="ArgumentException">アドレス文字列が不正な場合</exception>
+    PLCAddress ParseAddress(string addressString);
+
+    /// <summary>
     /// 接続状態を取得します
     /// </summary>
     bool IsConnected { get; }
