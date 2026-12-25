@@ -409,6 +409,32 @@ foreach (var device in supportedDevices)
 - **macOS**: 未署名バイナリのため初回起動は Gatekeeper にブロックされます。
   右クリック →「開く」で許可するか、`xattr -dr com.apple.quarantine <アプリ名>` で隔離属性を解除してください。
 
+### NuGet パッケージ
+
+ライブラリのみを自分のプロジェクトに組み込みたい場合は、NuGet で各パッケージを参照できます。
+
+| パッケージ | 内容 |
+| --- | --- |
+| `PLCUnifiedSimulator.Core` | 共通インターフェース / データモデル |
+| `PLCUnifiedSimulator.Protocols.Mitsubishi` | 三菱 MC Protocol クライアント |
+| `PLCUnifiedSimulator.Protocols.Omron` | オムロン FINS Protocol クライアント |
+| `PLCUnifiedSimulator.Simulators` | 三菱 / オムロン シミュレータ |
+
+```bash
+dotnet add package PLCUnifiedSimulator.Core
+dotnet add package PLCUnifiedSimulator.Protocols.Mitsubishi
+dotnet add package PLCUnifiedSimulator.Protocols.Omron
+dotnet add package PLCUnifiedSimulator.Simulators
+```
+
+> シミュレータだけを使いたい場合は `PLCUnifiedSimulator.Simulators` を参照すれば、
+> Console / GUI を clone せずに MC / FINS のシミュレーション環境を構築できます。
+
+これらのパッケージはリリース時に `dotnet pack` で生成され、`NUGET_API_KEY` シークレットが
+設定されている場合は nuget.org へ自動公開されます。まだ nuget.org に掲載されていない場合は、
+手元で `dotnet pack PLCUnifiedSimulator.sln -c Release -o ./nuget` として生成し、ローカル
+フィード（`dotnet add package <id> --source ./nuget`）から参照できます。
+
 ### ソースからビルド
 
 ```bash

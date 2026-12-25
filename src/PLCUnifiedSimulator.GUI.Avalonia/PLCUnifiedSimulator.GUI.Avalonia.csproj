@@ -10,6 +10,8 @@
          既存の XAML（DataTemplate 内で x:DataType 未指定の箇所あり）がビルド時にエラー化するため、
          既定を false に戻して v11 のリフレクションバインディング挙動を維持する (#43)。 -->
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <!-- アプリ（GUI）は NuGet 配布対象外 (#31)。 -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

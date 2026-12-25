@@ -4,6 +4,11 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>PLCUnifiedSimulator.Simulators</PackageId>
+    <Description>PLC simulator implementations (Mitsubishi MC / Omron FINS) for PLC Unified Simulator</Description>
+    <PackageTags>PLC;Simulator;Mitsubishi;Omron;MC;FINS;Test</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

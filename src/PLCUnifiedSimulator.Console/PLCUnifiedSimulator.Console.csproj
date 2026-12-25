@@ -5,6 +5,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- アプリ（コンソール）は NuGet 配布対象外 (#31)。 -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

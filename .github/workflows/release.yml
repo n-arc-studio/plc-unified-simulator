@@ -133,6 +133,39 @@ jobs:
         path: ./release/${{ matrix.name }}.${{ matrix.ext }}
         retention-days: 90
 
+  # ライブラリ 4 種 (Core / Protocols.Mitsubishi / Protocols.Omron / Simulators) を
+  # NuGet パッケージ化して成果物として収集する (#31)。
+  # NuGet.org への公開は NUGET_API_KEY シークレットが設定されている場合のみ行う (任意)。
+  pack-nuget:
+    name: Pack NuGet packages
+    runs-on: ubuntu-latest
+    needs: build
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Pack libraries
+      run: dotnet pack PLCUnifiedSimulator.sln --configuration Release --output ./nuget
+
+    - name: Upload NuGet packages
+      uses: actions/upload-artifact@v4
+      with:
+        name: nuget-packages
+        path: ./nuget/*.nupkg
+        retention-days: 90
+
+    - name: Push to NuGet.org
+      if: github.event_name == 'release' && env.NUGET_API_KEY != ''
+      run: dotnet nuget push "./nuget/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+
   publish-release:
     name: Publish to GitHub Release
     runs-on: ubuntu-latest

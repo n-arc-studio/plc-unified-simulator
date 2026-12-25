@@ -4,6 +4,11 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>PLCUnifiedSimulator.Protocols.Omron</PackageId>
+    <Description>Omron FINS Protocol (CP / CJ / CS series) client implementation for PLC Unified Simulator</Description>
+    <PackageTags>PLC;Omron;FINS;CP;CJ;Protocol</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

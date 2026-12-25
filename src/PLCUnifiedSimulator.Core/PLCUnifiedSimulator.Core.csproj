@@ -5,33 +5,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     
-    <!-- Package Information -->
+    <!-- 共通メタデータ（Version/Authors/License/SourceLink 等）は Directory.Build.props に一元化 (#31)。
+         ここではパッケージ識別情報のみ宣言する。 -->
     <PackageId>PLCUnifiedSimulator.Core</PackageId>
-    <Version>1.0.0</Version>
-    <Authors>PLCUnifiedSimulator</Authors>
-    <Company>PLCUnifiedSimulator</Company>
-    <Product>PLC Unified Simulator</Product>
     <Description>Core library for PLC Unified Simulator - Multi-protocol PLC simulator supporting Mitsubishi and Omron protocols</Description>
     <PackageTags>PLC;Simulator;Mitsubishi;Omron;MC;FINS;Industrial;Automation</PackageTags>
-    <RepositoryUrl>https://github.com/n-arc-studio/plc-unified-simulator</RepositoryUrl>
-    <RepositoryType>git</RepositoryType>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <IncludeSymbols>true</IncludeSymbols>
-    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    
-    <!-- Source Link -->
-    <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
-    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
-    <!-- GHSA-23fw-v26w-5fgq 対策。SourceLink 8.0.0 が取り込む Microsoft.Build.Tasks.Git 8.0.0 には
-         パッチ済み NuGet バージョンが存在しない。10.0.111 はパッチ済み 10.0.111 に依存するため更新。 -->
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.111" PrivateAssets="All"/>
+    <!-- Microsoft.SourceLink.GitHub は Directory.Build.props で全ライブラリに付与 (#31)。 -->
   </ItemGroup>
 
 </Project>

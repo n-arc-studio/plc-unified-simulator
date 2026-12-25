@@ -7,4 +7,31 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
+  <!-- ライブラリ共通の NuGet メタデータ (#31)。
+       Console / GUI / Tests は各 csproj で IsPackable=false にして除外する。 -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+    <Authors>PLCUnifiedSimulator</Authors>
+    <Company>PLCUnifiedSimulator</Company>
+    <Product>PLC Unified Simulator</Product>
+    <Version>1.0.0</Version>
+    <RepositoryUrl>https://github.com/n-arc-studio/plc-unified-simulator</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+    <!-- Source Link -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <!-- GHSA-23fw-v26w-5fgq 対策。SourceLink 8.0.0 が取り込む Microsoft.Build.Tasks.Git 8.0.0 には
+         パッチ済み NuGet バージョンが存在しない。10.0.111 はパッチ済み 10.0.111 に依存するため更新。 -->
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.111" PrivateAssets="All" />
+  </ItemGroup>
+
 </Project>

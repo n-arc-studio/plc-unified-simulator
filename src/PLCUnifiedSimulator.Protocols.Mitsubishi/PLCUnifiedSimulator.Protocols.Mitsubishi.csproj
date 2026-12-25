@@ -4,6 +4,11 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>PLCUnifiedSimulator.Protocols.Mitsubishi</PackageId>
+    <Description>Mitsubishi MC Protocol (Q / iQ-R / iQ-F series) client implementation for PLC Unified Simulator</Description>
+    <PackageTags>PLC;Mitsubishi;MC;QSeries;iQ;Protocol</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
