@@ -89,8 +89,8 @@ public class FactoryTests : TestBase
     [Theory]
     [InlineData("QJ71E71_Binary_Station1")]
     [InlineData("qj71e71_binary_station1")]
-    [InlineData("FX3U_ENET")]
-    [InlineData("fx3u_enet")]
+    [InlineData("FX5U_CPU_Binary")]
+    [InlineData("fx5u_cpu_binary")]
     public void MitsubishiPLCSimulatorFactory_Should_Create_Simulator_By_Name(string seriesName)
     {
         // Act

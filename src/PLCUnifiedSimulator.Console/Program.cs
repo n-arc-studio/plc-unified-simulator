@@ -183,7 +183,7 @@ class Program
         System.Console.WriteLine("  PLCUnifiedSimulator.Console");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console interactive");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --port 5001");
-        System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --series FX3U_ENET --port 5002");
+        System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --series FX5U_CPU_Binary --port 5002");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console omron --port 9601");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console --help");
     }

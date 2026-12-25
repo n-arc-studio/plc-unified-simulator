@@ -134,8 +134,8 @@ public class ErrorHandlingTests : TestBase
     public void MitsubishiMCProtocol_Should_Handle_Unsupported_Device_Types()
     {
         // Arrange
-        var protocol = new MitsubishiMCProtocol(MitsubishiPLCSeries.FX3U_ENET);
-        var unsupportedAddress = new PLCAddress("ZZR", 0, 1); // FXシリーズでサポートされていないデバイス
+        var protocol = new MitsubishiMCProtocol(MitsubishiPLCSeries.FX5U_CPU_Binary);
+        var unsupportedAddress = new PLCAddress("ZZR", 0, 1); // 本シリーズでサポートされていないデバイス
 
         // Act & Assert
         var readAction = () => protocol.ReadAsync(unsupportedAddress);

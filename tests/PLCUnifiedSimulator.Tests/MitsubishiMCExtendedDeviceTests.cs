@@ -16,6 +16,28 @@ namespace PLCUnifiedSimulator.Tests;
 /// </summary>
 public class MitsubishiMCExtendedDeviceTests : TestBase
 {
+    [Fact]
+    public void All_Declared_Mitsubishi_Series_Should_Be_Actually_Supported()
+    {
+        // 列挙型に宣言されている全シリーズが実際にサポートされていることを検証 (#51)
+        // 1E フレーム専用で実際には 3E フレームを送り誤作動する AJ71E71 / FX3U_ENET は
+        // 列挙型から削除済み。「宣言のみで動かないシリーズ」が存在しないことを担保する。
+        var seriesValues = Enum.GetValues<MitsubishiPLCSeries>();
+        seriesValues.Should().NotBeEmpty();
+
+        foreach (var series in seriesValues)
+        {
+            var info = MitsubishiPLCSeriesInfo.GetSeriesInfo(series);
+            info.Should().NotBeNull($"{series} はサポート情報を持つべき");
+            info!.SupportedDevices.Should().NotBeEmpty($"{series} はサポートデバイスを持つべき");
+            info.Series.Should().Be(series);
+        }
+
+        // 削除された 1E 専用シリーズが列挙型に存在しないこと
+        Enum.GetNames<MitsubishiPLCSeries>().Should().NotContain("AJ71E71");
+        Enum.GetNames<MitsubishiPLCSeries>().Should().NotContain("FX3U_ENET");
+    }
+
     [Theory]
     [InlineData(MitsubishiPLCSeries.QJ71E71_Binary_Station1, "X")]
     [InlineData(MitsubishiPLCSeries.QJ71E71_Binary_Station1, "Y")]
@@ -74,9 +96,7 @@ public class MitsubishiMCExtendedDeviceTests : TestBase
     }
 
     [Theory]
-    [InlineData(MitsubishiPLCSeries.FX3U_ENET, "ZZR")] // FXシリーズでサポートされていないデバイス
-    [InlineData(MitsubishiPLCSeries.FX3U_ENET, "ZR")]  // FXシリーズでサポートされていないデバイス
-    [InlineData(MitsubishiPLCSeries.FX3U_ENET, "R")]   // FXシリーズでサポートされていないデバイス
+    [InlineData(MitsubishiPLCSeries.FX5U_CPU_Binary, "ZZR")] // iQ-F FX5U でサポートされていない拡張デバイス
     public void FX_Series_Should_Not_Support_Advanced_Devices(MitsubishiPLCSeries series, string deviceType)
     {
         // Arrange
@@ -93,7 +113,7 @@ public class MitsubishiMCExtendedDeviceTests : TestBase
     public void Should_Throw_NotSupportedException_For_Unsupported_Devices(string deviceType)
     {
         // Arrange
-        var protocol = new MitsubishiMCProtocol(MitsubishiPLCSeries.FX3U_ENET); // 基本機能のみのシリーズ
+        var protocol = new MitsubishiMCProtocol(MitsubishiPLCSeries.FX5U_CPU_Binary); // 拡張デバイスを絞ったシリーズ
         var address = new PLCAddress(deviceType, 0, 1);
 
         // Act & Assert
@@ -133,12 +153,10 @@ public class MitsubishiMCExtendedDeviceTests : TestBase
     public void Simulator_Should_Return_Error_For_Unsupported_Device_Codes()
     {
         // Arrange
-        using var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.FX3U_ENET);
+        using var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.FX5U_CPU_Binary);
 
-        // Act & Assert - 基本シリーズでサポートされていないデバイスコードをチェック
+        // Act & Assert - 本シリーズでサポートされていないデバイスコードをチェック
         simulator.IsDeviceCodeSupported(0xB1).Should().BeFalse(); // ZZR (未サポート)
-        simulator.IsDeviceCodeSupported(0xB0).Should().BeFalse(); // ZR (未サポート)
-        simulator.IsDeviceCodeSupported(0xAF).Should().BeFalse(); // R (未サポート)
 
         // サポートされているデバイスコードをチェック
         simulator.IsDeviceCodeSupported(0xA8).Should().BeTrue(); // D (サポート)

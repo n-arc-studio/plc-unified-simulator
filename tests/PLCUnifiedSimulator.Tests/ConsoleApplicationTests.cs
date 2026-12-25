@@ -172,14 +172,14 @@ public class ConsoleApplicationTests : TestBase
     public void Program_Should_Parse_Mitsubishi_Command_Args_With_Series()
     {
         // Arrange
-        var args = new[] { "mitsubishi", "--series", "FX3U_ENET" };
+        var args = new[] { "mitsubishi", "--series", "FX5U_CPU_Binary" };
 
         // Act
         var (port, series) = ParseMitsubishiArgs(args);
 
         // Assert
         port.Should().Be(5000);
-        series.Should().Be("FX3U_ENET");
+        series.Should().Be("FX5U_CPU_Binary");
     }
 
     [Fact]
