@@ -271,6 +271,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void CloseWindow()
     {
         StopAutoRefresh();
+        ShutdownClient();
 
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

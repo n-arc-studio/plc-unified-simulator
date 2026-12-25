@@ -694,6 +694,103 @@
                 </StackPanel>
 
                     </TabItem>
+
+                    <!-- Client Mode Tab (#25) -->
+                    <TabItem Header="🔌 クライアント" IsVisible="False">
+                        <StackPanel>
+                            <!-- Connection Card -->
+                            <Border Classes="card" Margin="0,0,0,24">
+                                <StackPanel>
+                                    <TextBlock Text="クライアント接続" Classes="title-large" Margin="0,0,0,20"/>
+                                    <TextBlock Text="実 PLC や起動中のシミュレータへ TCP で接続し、デバイスの読み書きを行います。"
+                                              Classes="body-medium"
+                                              Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                              Margin="0,0,0,12"/>
+                                    <Grid ColumnDefinitions="Auto,160,Auto,220,Auto,120,Auto,120" Margin="0,0,0,12">
+                                        <TextBlock Grid.Column="0" Text="プロトコル:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding ClientProtocols}" SelectedItem="{Binding ClientProtocol}"
+                                                 HorizontalAlignment="Stretch"/>
+                                        <TextBlock Grid.Column="2" Text="シリーズ:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox Grid.Column="3" ItemsSource="{Binding ClientSeriesOptions}" SelectedItem="{Binding ClientSeries}"
+                                                 HorizontalAlignment="Stretch"/>
+                                        <TextBlock Grid.Column="4" Text="ホスト:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBox Grid.Column="5" Text="{Binding ClientHost}" Classes="modern"/>
+                                        <TextBlock Grid.Column="6" Text="ポート:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBox Grid.Column="7" Text="{Binding ClientPort}" Classes="modern"/>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <Button Classes="filled" Content="接続" Command="{Binding ConnectClientCommand}"
+                                               IsVisible="{Binding !IsClientConnected}"/>
+                                        <Button Classes="tonal" Content="切断" Command="{Binding DisconnectClientCommand}"
+                                               IsVisible="{Binding IsClientConnected}"/>
+                                        <TextBlock Text="● 接続中" Classes="status-success" VerticalAlignment="Center"
+                                                  IsVisible="{Binding IsClientConnected}"/>
+                                        <TextBlock Text="○ 未接続" Classes="body-medium" VerticalAlignment="Center"
+                                                  Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                                  IsVisible="{Binding !IsClientConnected}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Read / Write Card -->
+                            <Border Classes="card" Margin="0,0,0,24">
+                                <StackPanel>
+                                    <TextBlock Text="デバイス読み書き" Classes="title-large" Margin="0,0,0,20"/>
+                                    <Grid ColumnDefinitions="Auto,100,Auto,120,Auto,*,Auto,Auto" Margin="0,0,0,12">
+                                        <TextBlock Grid.Column="0" Text="種別:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBox Grid.Column="1" Text="{Binding ClientDeviceType}" Classes="modern"/>
+                                        <TextBlock Grid.Column="2" Text="番号:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBox Grid.Column="3" Text="{Binding ClientDeviceAddress}" Classes="modern"/>
+                                        <TextBlock Grid.Column="4" Text="書込値:" Classes="body-medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBox Grid.Column="5" Text="{Binding ClientWriteValue}" Classes="modern"/>
+                                        <Button Grid.Column="6" Classes="outlined" Content="読込" Command="{Binding ReadClientDeviceCommand}" Margin="0,0,8,0"/>
+                                        <Button Grid.Column="7" Classes="filled" Content="書込" Command="{Binding WriteClientDeviceCommand}"/>
+                                    </Grid>
+                                    <TextBlock Text="読込結果:" Classes="body-medium" Foreground="{DynamicResource OnSurfaceVariantBrush}"/>
+                                    <TextBlock Text="{Binding ClientReadResult}" Classes="title-medium"
+                                              Foreground="{DynamicResource PrimaryBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Monitoring Card -->
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+                                        <TextBlock Grid.Column="0" Text="継続監視" Classes="title-large"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="間隔(ms):" Classes="body-medium" VerticalAlignment="Center"/>
+                                            <TextBox Text="{Binding MonitorIntervalMs}" Width="70" Classes="modern"/>
+                                            <Button Classes="outlined" Content="リストに追加" Command="{Binding AddMonitoredDeviceCommand}"/>
+                                            <Button Classes="filled" Content="監視開始" Command="{Binding ToggleMonitoringCommand}"
+                                                   IsVisible="{Binding !IsMonitoring}"/>
+                                            <Button Classes="tonal" Content="監視停止" Command="{Binding ToggleMonitoringCommand}"
+                                                   IsVisible="{Binding IsMonitoring}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ListBox ItemsSource="{Binding MonitoredDevices}" Classes="modern" MaxHeight="280">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="120,*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="{Binding Label}" Classes="title-medium" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="body-medium" VerticalAlignment="Center"
+                                                              Foreground="{DynamicResource PrimaryBrush}"/>
+                                                    <Button Grid.Column="2" Classes="outlined" Content="削除"
+                                                           Command="{Binding $parent[ListBox].DataContext.RemoveMonitoredDeviceCommand}"
+                                                           CommandParameter="{Binding}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock IsVisible="{Binding !MonitoredDevices.Count}"
+                                              Text="監視リストは空です。読み書きパネルでデバイスを指定して「リストに追加」してください。"
+                                              Classes="body-medium"
+                                              Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                              HorizontalAlignment="Center"
+                                              Margin="0,24"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </TabItem>
                 </TabControl>
             </ScrollViewer>
         </Grid>
