@@ -94,31 +94,10 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
             _logger.LogDebug("MC要求処理を開始します: データサイズ {Length} bytes", length);
             _logger.LogDebug("MC要求データ: {Data}", BitConverter.ToString(request, 0, Math.Min(length, request.Length)));
 
-            if (length < 21)
-            {
-                _logger.LogWarning("MC要求データ長が不足しています: 期待 21 bytes以上, 実際 {Length} bytes", length);
-                return CreateMCErrorResponse(0xC059); // データ長異常
-            }
-
-            // MCプロトコルヘッダー解析
-            var subHeader = Encoding.ASCII.GetString(request, 0, 4);
-            if (subHeader != "5000")
-            {
-                _logger.LogWarning("MC要求フレーム異常: サブヘッダー {SubHeader} (期待: 5000)", subHeader);
-                return CreateMCErrorResponse(0xC050); // フレーム異常
-            }
-
-            var command = BitConverter.ToUInt16(request, 11);
-            var subCommand = BitConverter.ToUInt16(request, 13);
-
-            _logger.LogDebug("MCコマンドを解析しました: コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}", command, subCommand);
-
-            var response = command switch
-            {
-                0x0401 => ProcessReadRequest(request, length),   // バッチ読み出し
-                0x1401 => ProcessWriteRequest(request, length),  // バッチ書き込み
-                _ => CreateMCErrorResponse(0xC05C) // コマンド異常
-            };
+            // シリーズ設定に応じてバイナリ/ASCII を分岐 (#20)
+            var response = _seriesInfo.IsBinaryProtocol
+                ? ProcessBinaryRequest(request, length)
+                : ProcessAsciiRequest(request, length);
 
             _logger.LogDebug("MC要求処理が完了しました: レスポンスサイズ {ResponseSize} bytes", response.Length);
             return response;
@@ -128,6 +107,141 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
             _logger.LogError(ex, "MC要求処理中にエラーが発生しました");
             return CreateMCErrorResponse(0xC070); // その他エラー
         }
+    }
+
+    private byte[] ProcessBinaryRequest(byte[] request, int length)
+    {
+        if (length < 21)
+        {
+            _logger.LogWarning("MC要求データ長が不足しています: 期待 21 bytes以上, 実際 {Length} bytes", length);
+            return CreateMCErrorResponse(0xC059); // データ長異常
+        }
+
+        // MCプロトコルヘッダー解析
+        var subHeader = Encoding.ASCII.GetString(request, 0, 4);
+        if (subHeader != "5000")
+        {
+            _logger.LogWarning("MC要求フレーム異常: サブヘッダー {SubHeader} (期待: 5000)", subHeader);
+            return CreateMCErrorResponse(0xC050); // フレーム異常
+        }
+
+        var command = BitConverter.ToUInt16(request, 11);
+        var subCommand = BitConverter.ToUInt16(request, 13);
+
+        _logger.LogDebug("MCコマンドを解析しました: コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}", command, subCommand);
+
+        return command switch
+        {
+            0x0401 => ProcessReadRequest(request, length),   // バッチ読み出し
+            0x1401 => ProcessWriteRequest(request, length),  // バッチ書き込み
+            _ => CreateMCErrorResponse(0xC05C) // コマンド異常
+        };
+    }
+
+    private byte[] ProcessAsciiRequest(byte[] request, int length)
+    {
+        if (!MitsubishiAsciiCodec.TryParseRequest(request, length, out var command, out var subCommand, out var deviceNumber, out var deviceCode, out var count, out var data))
+        {
+            _logger.LogWarning("MC ASCII 要求フレームの解析に失敗しました: {Length} bytes", length);
+            return MitsubishiAsciiCodec.BuildErrorResponse(0xC050); // フレーム異常
+        }
+
+        _logger.LogDebug("MC ASCII 要求を解析しました: コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}, デバイス {DeviceCode}{DeviceNumber}, カウント {Count}",
+            command, subCommand, deviceCode, deviceNumber, count);
+
+        // サポートされていないデバイスの場合はエラーを返す
+        if (!_seriesInfo.SupportedDevices.ContainsKey(deviceCode))
+        {
+            _logger.LogWarning("未サポートデバイスコードです: {DeviceCode} ({SeriesDescription})", deviceCode, _seriesInfo.Description);
+            return MitsubishiAsciiCodec.BuildErrorResponse(0xC058); // 指定デバイスなし
+        }
+
+        return command switch
+        {
+            0x0401 => ProcessAsciiReadRequest(subCommand, deviceCode, deviceNumber, count),
+            0x1401 => ProcessAsciiWriteRequest(subCommand, deviceCode, deviceNumber, count, data),
+            _ => MitsubishiAsciiCodec.BuildErrorResponse(0xC05C) // コマンド異常
+        };
+    }
+
+    private byte[] ProcessAsciiReadRequest(ushort subCommand, string deviceType, int deviceNumber, int count)
+    {
+        var responseData = new List<byte>();
+
+        if (subCommand == 0x0001)
+        {
+            // ビットデバイス（16ビット単位アクセス）: deviceNumber はワードアドレス、count はワード数 (#20/#21)
+            for (int w = 0; w < count; w++)
+            {
+                ushort word = 0;
+                for (int b = 0; b < 16; b++)
+                {
+                    var bitAddress = (deviceNumber + w) * 16 + b;
+                    var bitData = GetDeviceValue(new PLCAddress(deviceType, bitAddress, 1));
+                    if (bitData != null && bitData.Length > 0 && bitData[0] != 0)
+                    {
+                        word |= (ushort)(1 << b);
+                    }
+                }
+                responseData.AddRange(BitConverter.GetBytes(word));
+            }
+        }
+        else
+        {
+            // ワードデバイス（ワード単位アクセス）
+            for (int i = 0; i < count; i++)
+            {
+                var address = new PLCAddress(deviceType, deviceNumber + i, 1);
+                var value = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 };
+                responseData.AddRange(value);
+            }
+        }
+
+        return MitsubishiAsciiCodec.BuildSuccessResponse(responseData.ToArray());
+    }
+
+    private byte[] ProcessAsciiWriteRequest(ushort subCommand, string deviceType, int deviceNumber, int count, byte[] data)
+    {
+        var dataOffset = 0;
+
+        if (subCommand == 0x0001)
+        {
+            // ビットデバイス（16ビット単位アクセス）: 各ワードを unpack しビットごとに保存 (#20/#21)
+            for (int w = 0; w < count; w++)
+            {
+                if (dataOffset + 2 > data.Length)
+                {
+                    break;
+                }
+
+                var word = BitConverter.ToUInt16(data, dataOffset);
+                for (int b = 0; b < 16; b++)
+                {
+                    var bitAddress = (deviceNumber + w) * 16 + b;
+                    var bitVal = (word & (1 << b)) != 0;
+                    SetDeviceValue(new PLCAddress(deviceType, bitAddress, 1), bitVal ? new byte[] { 0x01, 0x00 } : new byte[] { 0x00, 0x00 });
+                }
+                dataOffset += 2;
+            }
+        }
+        else
+        {
+            // ワードデバイス（ワード単位アクセス）
+            for (int i = 0; i < count; i++)
+            {
+                if (dataOffset + 2 > data.Length)
+                {
+                    break;
+                }
+
+                var address = new PLCAddress(deviceType, deviceNumber + i, 1);
+                var value = new byte[] { data[dataOffset], data[dataOffset + 1] };
+                SetDeviceValue(address, value);
+                dataOffset += 2;
+            }
+        }
+
+        return MitsubishiAsciiCodec.BuildSuccessResponse(Array.Empty<byte>());
     }
 
     private byte[] ProcessReadRequest(byte[] request, int length)

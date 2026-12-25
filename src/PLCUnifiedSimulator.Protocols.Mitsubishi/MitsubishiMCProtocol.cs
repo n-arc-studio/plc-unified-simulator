@@ -121,18 +121,16 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             var bytesRead = response.Length;
 
             // PLC から返されたエラーコードを取得 (#22)
-            var errorCode = GetResponseErrorCode(response, bytesRead);
-            if (bytesRead >= 13 && errorCode == 0)
+            var errorCode = GetResponseErrorCodeDispatch(response, bytesRead);
+            if (IsResponseFrameValid(bytesRead) && errorCode == 0)
             {
-                // ワードデバイスとビットデバイスでデータの取り出し方が異なる (#21)
-                var data = IsWordDevice(address.DeviceType)
-                    ? ExtractDataFromResponse(response, bytesRead, address.Size * 2) // 2 bytes per word
-                    : ExtractBitDataFromResponse(response, bytesRead, address);
+                // ワードデバイスとビットデバイス、およびバイナリ/ASCII でデータの取り出し方が異なる (#20/#21)
+                var data = ExtractReadData(response, bytesRead, address);
                 _logger.LogDebug("デバイス読み取りに成功しました: {DeviceType}{Address}, データサイズ: {DataSize} bytes", address.DeviceType, address.Address, data.Length);
                 return PLCReadResult.Ok(data);
             }
 
-            if (bytesRead >= 13)
+            if (IsResponseFrameValid(bytesRead))
             {
                 _logger.LogWarning("デバイス読み取りで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, PLCErrorCode.GetMessage(errorCode));
                 return PLCReadResult.Error(errorCode);
@@ -215,14 +213,14 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             var bytesRead = response.Length;
 
             // PLC から返されたエラーコードを取得 (#22)
-            var errorCode = GetResponseErrorCode(response, bytesRead);
-            if (bytesRead >= 13 && errorCode == 0)
+            var errorCode = GetResponseErrorCodeDispatch(response, bytesRead);
+            if (IsResponseFrameValid(bytesRead) && errorCode == 0)
             {
                 _logger.LogDebug("デバイス書き込みに成功しました: {DeviceType}{Address}", address.DeviceType, address.Address);
                 return PLCWriteResult.Ok();
             }
 
-            if (bytesRead >= 13)
+            if (IsResponseFrameValid(bytesRead))
             {
                 _logger.LogWarning("デバイス書き込みで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, PLCErrorCode.GetMessage(errorCode));
                 return PLCWriteResult.Error(errorCode);
@@ -305,26 +303,9 @@ public class MitsubishiMCProtocol : PLCProtocolBase
 
     private byte[] CreateASCIIReadRequest(PLCAddress address)
     {
-        // MCプロトコル ASCII バッチ読み出し要求フレーム
-        var deviceInfo = GetDeviceInfo(address.DeviceType);
-
+        // MCプロトコル ASCII バッチ読み出し要求フレーム（#20 でコーデックに共通化）
         var plan = GetAccessPlan(address);
-        var command = $"0401" + // コマンド
-                     $"{plan.SubCommand:X4}" + // サブコマンド（ワード: 0000 / ビット: 0001）(#21)
-                     $"{plan.DeviceNumber:D6}" + // デバイス番号（6桁、ビットはワード番号）
-                     $"{address.DeviceType}" + // デバイスコード
-                     $"{plan.Count:D4}"; // 点数（ワード単位）
-
-        var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.NetworkNumber:X2}")); // ネットワーク番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.StationNumber:X2}")); // 局番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.ModuleIONumber:X4}")); // モジュールI/O番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.MultiDropStationNumber:X2}")); // マルチドロップ局番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{command.Length:X4}")); // データ長
-        frame.AddRange(Encoding.ASCII.GetBytes(command)); // コマンドデータ
-
-        return frame.ToArray();
+        return MitsubishiAsciiCodec.BuildReadRequest(_seriesInfo, plan.SubCommand, plan.DeviceNumber, address.DeviceType, plan.Count);
     }
 
     private byte[] CreateWriteRequest(PLCAddress address, byte[] data)
@@ -373,28 +354,9 @@ public class MitsubishiMCProtocol : PLCProtocolBase
 
     private byte[] CreateASCIIWriteRequest(PLCAddress address, byte[] data)
     {
-        // MCプロトコル ASCII バッチ書き込み要求フレーム
-        var deviceInfo = GetDeviceInfo(address.DeviceType);
-
+        // MCプロトコル ASCII バッチ書き込み要求フレーム（#20 でコーデックに共通化）
         var plan = GetAccessPlan(address);
-        var dataHex = Convert.ToHexString(data);
-        var command = $"1401" + // コマンド
-                     $"{plan.SubCommand:X4}" + // サブコマンド（ワード: 0000 / ビット: 0001）(#21)
-                     $"{plan.DeviceNumber:D6}" + // デバイス番号（6桁、ビットはワード番号）
-                     $"{address.DeviceType}" + // デバイスコード
-                     $"{plan.Count:D4}" + // 点数（ワード単位）
-                     dataHex; // データ（16進ASCII）
-
-        var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.NetworkNumber:X2}")); // ネットワーク番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.StationNumber:X2}")); // 局番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.ModuleIONumber:X4}")); // モジュールI/O番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{_seriesInfo.MultiDropStationNumber:X2}")); // マルチドロップ局番号
-        frame.AddRange(Encoding.ASCII.GetBytes($"{command.Length:X4}")); // データ長
-        frame.AddRange(Encoding.ASCII.GetBytes(command)); // コマンドデータ
-
-        return frame.ToArray();
+        return MitsubishiAsciiCodec.BuildWriteRequest(_seriesInfo, plan.SubCommand, plan.DeviceNumber, address.DeviceType, plan.Count, data);
     }
 
     /// <summary>
@@ -423,6 +385,45 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         // フォールバック: 旧実装との互換
         var fallbackOffset = Math.Min(11, Math.Max(0, length - 2));
         return BitConverter.ToUInt16(response, fallbackOffset);
+    }
+
+    /// <summary>
+    /// 応答フレームが解析可能な長さかを判定する（バイナリ/ASCII で閾値が異なる）(#20)。
+    /// </summary>
+    private bool IsResponseFrameValid(int length)
+        => _seriesInfo.IsBinaryProtocol ? length >= 13 : length >= 22;
+
+    /// <summary>
+    /// プロトコル（バイナリ/ASCII）に応じた応答エラーコードを取得する (#20/#22)。
+    /// </summary>
+    private ushort GetResponseErrorCodeDispatch(byte[] response, int length)
+        => _seriesInfo.IsBinaryProtocol ? GetResponseErrorCode(response, length) : MitsubishiAsciiCodec.ParseResponseErrorCode(response, length);
+
+    /// <summary>
+    /// プロトコルに応じた読み取りデータを抽出し、ビットデバイスは先頭ビット基準に再パックする (#20/#21)。
+    /// </summary>
+    private byte[] ExtractReadData(byte[] response, int length, PLCAddress address)
+    {
+        var plan = GetAccessPlan(address);
+        var raw = _seriesInfo.IsBinaryProtocol
+            ? ExtractDataFromResponse(response, length, plan.WordCount * 2)
+            : MitsubishiAsciiCodec.ParseResponseData(response, length);
+        return IsWordDevice(address.DeviceType) ? raw : ShiftBitsRight(raw, plan.BitOffset);
+    }
+
+    /// <summary>
+    /// read-modify-write 用に、読み出したビットデータを必要なワード数分へ伸長する (#20)。
+    /// </summary>
+    private static byte[] EnsureLength(byte[] raw, int required)
+    {
+        if (raw.Length >= required)
+        {
+            return raw;
+        }
+
+        var padded = new byte[required];
+        Array.Copy(raw, padded, raw.Length);
+        return padded;
     }
 
     private byte[] ExtractDataFromResponse(byte[] response, int length, int dataSize)
@@ -479,16 +480,6 @@ public class MitsubishiMCProtocol : PLCProtocolBase
     }
 
     /// <summary>
-    /// ビットデバイスの応答から、要求ビット範囲を先頭ビット = Data[0] bit0 となるよう再パックして取り出す (#21)。
-    /// </summary>
-    private byte[] ExtractBitDataFromResponse(byte[] response, int length, PLCAddress address)
-    {
-        var plan = GetAccessPlan(address);
-        var raw = ExtractDataFromResponse(response, length, plan.WordCount * 2);
-        return ShiftBitsRight(raw, plan.BitOffset);
-    }
-
-    /// <summary>
     /// ビットベクトル（リトルエンディアン）を bitOffset 分だけ右シフトし、bit0 を要求先頭ビットに揃える (#21)。
     /// </summary>
     private static byte[] ShiftBitsRight(byte[] raw, int bitOffset)
@@ -541,14 +532,17 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         var readRequest = CreateReadRequest(address);
         var response = await SendRequestAsync(readRequest, cancellationToken);
         var bytesRead = response.Length;
-        var errorCode = GetResponseErrorCode(response, bytesRead);
-        if (bytesRead < 13 || errorCode != 0)
+        var errorCode = GetResponseErrorCodeDispatch(response, bytesRead);
+        if (!IsResponseFrameValid(bytesRead) || errorCode != 0)
         {
             _logger.LogWarning("ビットデバイス書き込み前の読み取りに失敗しました: {DeviceType}{Address} - 0x{ErrorCode:X4}", address.DeviceType, address.Address, errorCode);
             return null;
         }
 
-        var raw = ExtractDataFromResponse(response, bytesRead, plan.WordCount * 2);
+        var parsed = _seriesInfo.IsBinaryProtocol
+            ? ExtractDataFromResponse(response, bytesRead, plan.WordCount * 2)
+            : MitsubishiAsciiCodec.ParseResponseData(response, bytesRead);
+        var raw = EnsureLength(parsed, plan.WordCount * 2);
         MergeBits(raw, plan.BitOffset, data, address.Size);
         return raw;
     }

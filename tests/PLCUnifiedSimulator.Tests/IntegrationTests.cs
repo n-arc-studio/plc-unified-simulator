@@ -698,6 +698,107 @@ public class IntegrationTests : TestBase
         }
     }
 
+    [Fact]
+    public async Task MitsubishiMCProtocol_ASCII_Should_Read_Write_Word_Device_Over_UDP()
+    {
+        // Arrange - ASCII シリーズでワードデバイス(D)の読み書きが往復することを検証 (#20)
+        using var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_ASCII_Station1);
+        await simulator.StartUdpAsync(9081);
+
+        var protocol = new MitsubishiMCProtocol(MitsubishiPLCSeries.QJ71E71_ASCII_Station1);
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9081);
+        connectResult.Should().BeTrue();
+
+        var address = new PLCAddress("D", 200, 1);
+        var testValue = BitConverter.GetBytes((short)9999);
+
+        try
+        {
+            (await protocol.WriteAsync(address, testValue)).Should().BeTrue("ASCII での書き込みが成功するはず");
+            await Task.Delay(50);
+
+            var read = await protocol.ReadAsync(address);
+            read.Should().NotBeNull("ASCII での読み取りが成功するはず");
+            read!.Data.Should().BeEquivalentTo(testValue);
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_ASCII_Should_Set_Bit_Independently_Over_UDP()
+    {
+        // Arrange - ASCII シリーズでビットデバイス(M)の独立性が保たれることを検証 (#20/#21)
+        using var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_ASCII_Station1);
+        await simulator.StartUdpAsync(9082);
+
+        var protocol = new MitsubishiMCProtocol(MitsubishiPLCSeries.QJ71E71_ASCII_Station1);
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9082);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            (await protocol.WriteAsync(new PLCAddress("M", 10, 1), new byte[] { 0x01, 0x00 })).Should().BeTrue();
+            await Task.Delay(50);
+
+            var m10 = await protocol.ReadAsync(new PLCAddress("M", 10, 1));
+            var m11 = await protocol.ReadAsync(new PLCAddress("M", 11, 1));
+            m10.Should().NotBeNull();
+            m11.Should().NotBeNull();
+            ((m10!.Data[0] & 0x01) != 0).Should().BeTrue("M10 は ON のはず");
+            ((m11!.Data[0] & 0x01) != 0).Should().BeFalse("M11 は OFF のままのはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(MitsubishiPLCSeries.QJ71E71_ASCII_Station1, 9083)]
+    [InlineData(MitsubishiPLCSeries.QJ71E71_ASCII_Station2, 9084)]
+    [InlineData(MitsubishiPLCSeries.QJ71E71_ASCII_Station3, 9085)]
+    [InlineData(MitsubishiPLCSeries.FX5U_CPU_ASCII, 9086)]
+    public async Task MitsubishiMCProtocol_ASCII_Should_RoundTrip_Across_All_Ascii_Series(MitsubishiPLCSeries series, int port)
+    {
+        // Arrange - 定義されている全 ASCII シリーズで D/M が往復し、対応機種一覧と実装が一致することを検証 (#20)
+        using var simulator = new MitsubishiMCSimulator(series);
+        await simulator.StartUdpAsync(port);
+
+        var protocol = new MitsubishiMCProtocol(series);
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", port);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            var dAddr = new PLCAddress("D", 500, 1);
+            var dValue = BitConverter.GetBytes((short)4321);
+            (await protocol.WriteAsync(dAddr, dValue)).Should().BeTrue();
+
+            var mAddr = new PLCAddress("M", 300, 1);
+            (await protocol.WriteAsync(mAddr, new byte[] { 0x01, 0x00 })).Should().BeTrue();
+
+            await Task.Delay(50);
+
+            var dRead = await protocol.ReadAsync(dAddr);
+            dRead.Should().NotBeNull();
+            dRead!.Data.Should().BeEquivalentTo(dValue);
+
+            var mRead = await protocol.ReadAsync(mAddr);
+            mRead.Should().NotBeNull();
+            ((mRead!.Data[0] & 0x01) != 0).Should().BeTrue("M300 は ON のはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
     private static byte[] BuildBinaryErrorResponse(ushort errorCode)
     {
         var frame = new List<byte>();
