@@ -44,6 +44,13 @@ class Program
         // コマンド解析
         var command = args[0].ToLower();
 
+        // 非対話クライアントコマンド (#32): 起動中のシミュレータへ読み書き / 一覧 / 状態確認。
+        // CI やスクリプトから対話メニューを介さず利用でき、終了コードで成否を表す。
+        if (command is "read" or "write" or "list-devices" or "status")
+        {
+            return await CliClient.RunAsync(command, args.Skip(1).ToArray(), System.Console.Out, System.Console.Error);
+        }
+
         try
         {
             switch (command)
@@ -165,6 +172,25 @@ class Program
         System.Console.WriteLine("  omron             Start Omron FINS Protocol simulator");
         System.Console.WriteLine("  help, --help, -h  Show this help information");
         System.Console.WriteLine();
+        System.Console.WriteLine("CLIENT COMMANDS (against a running simulator):");
+        System.Console.WriteLine("  read              Read a device value");
+        System.Console.WriteLine("  write             Write a device value");
+        System.Console.WriteLine("  list-devices      List supported devices for a protocol/series");
+        System.Console.WriteLine("  status            Check whether a simulator is listening");
+        System.Console.WriteLine();
+        System.Console.WriteLine("CLIENT OPTIONS:");
+        System.Console.WriteLine("  --protocol <p>    mitsubishi (default) | omron");
+        System.Console.WriteLine("  --series <s>      Mitsubishi series (default: QJ71E71_Binary_Station1)");
+        System.Console.WriteLine("  --address <a>     Device address, e.g. D100, DM100, M100");
+        System.Console.WriteLine("  --value <v>       Value to write (decimal / 0x hex / true / false)");
+        System.Console.WriteLine("  --format <f>      Read format: short (default) | ushort | int | float | bool | hex");
+        System.Console.WriteLine("  --host <ip>       Target host (default: 127.0.0.1)");
+        System.Console.WriteLine("  --port <port>     Target port (default: protocol default)");
+        System.Console.WriteLine("  --udp             Use UDP transport");
+        System.Console.WriteLine("  --json            Machine-readable (JSON) output");
+        System.Console.WriteLine();
+        System.Console.WriteLine("EXIT CODES: 0=success  1=failure (unreachable / PLC error)  2=error (bad args)");
+        System.Console.WriteLine();
         System.Console.WriteLine("MITSUBISHI OPTIONS:");
         System.Console.WriteLine("  --port <port>     Port number to listen on (default: 5000)");
         System.Console.WriteLine("  --series <series> PLC series to simulate (default: QJ71E71_Binary_Station1)");
@@ -186,6 +212,12 @@ class Program
         System.Console.WriteLine("  PLCUnifiedSimulator.Console mitsubishi --series FX5U_CPU_Binary --port 5002");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console omron --port 9601");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console --help");
+        System.Console.WriteLine();
+        System.Console.WriteLine("  # client commands (against a running simulator):");
+        System.Console.WriteLine("  PLCUnifiedSimulator.Console write --protocol mitsubishi --address D100 --value 1234");
+        System.Console.WriteLine("  PLCUnifiedSimulator.Console read  --protocol mitsubishi --address D100 --json");
+        System.Console.WriteLine("  PLCUnifiedSimulator.Console list-devices --protocol mitsubishi --series QJ71E71_Binary_Station1");
+        System.Console.WriteLine("  PLCUnifiedSimulator.Console status --protocol omron --port 9600");
     }
 
     private static ServiceProvider ConfigureServices()

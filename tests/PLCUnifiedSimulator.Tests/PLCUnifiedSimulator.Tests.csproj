@@ -34,6 +34,8 @@
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
+    <!-- 非対話 CLI クライアント (CliClient) の統合テスト用参照 (#32)。 -->
+    <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Console\PLCUnifiedSimulator.Console.csproj" />
     <!-- GUI 層（MainWindowViewModel / ResponsiveConverter）のテスト用参照 (#15)。
          GUI は net8.0・Avalonia 11.1.0 で、ランタイム不要な ViewModel/Converter を直接検証する。 -->
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.GUI.Avalonia\PLCUnifiedSimulator.GUI.Avalonia.csproj" />
