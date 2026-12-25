@@ -396,6 +396,100 @@ public class IntegrationTests : TestBase
         }
     }
 
+    [Fact]
+    public async Task MitsubishiMCProtocol_UDP_ReadAsync_Should_Timeout_When_No_Response()
+    {
+        // Arrange - 応答を返さない UDP サーバーに対し、RequestTimeout 以内に制御が返ることを検証 (#23)
+        using var sink = new UdpClient(9073); // 受信するが応答しないサーバーの代わり
+        var protocol = new MitsubishiMCProtocol { RequestTimeout = TimeSpan.FromMilliseconds(500) };
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9073);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            // Act
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await protocol.ReadAsync(new PLCAddress("D", 100, 1));
+            stopwatch.Stop();
+
+            // Assert - タイムアウトして null が返り、指定時間内に制御が戻る
+            result.Should().BeNull("応答が無い場合はタイムアウトして null を返すはず");
+            stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3), "RequestTimeout 以内に制御が戻るはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_UDP_ReadAsync_Should_Honor_CancellationToken()
+    {
+        // Arrange - CancellationToken で UDP 受信を中断できることを検証 (#23)
+        using var sink = new UdpClient(9074);
+        var protocol = new MitsubishiMCProtocol { RequestTimeout = TimeSpan.FromSeconds(30) }; // タイムアウトに頼らずキャンセルで終端
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9074);
+        connectResult.Should().BeTrue();
+
+        using var cts = new CancellationTokenSource(100);
+
+        try
+        {
+            // Act
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await protocol.ReadAsync(new PLCAddress("D", 100, 1), cts.Token);
+            stopwatch.Stop();
+
+            // Assert - キャンセルにより速やかに制御が戻る
+            result.Should().BeNull("キャンセル後は null を返すはず");
+            stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3), "キャンセルにより速やかに制御が戻るはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_TCP_ReadAsync_Should_Timeout_When_Server_Silent()
+    {
+        // Arrange - 接続はするが応答を返さない TCP サーバーに対し、RequestTimeout 以内に制御が返ることを検証 (#23)
+        var listener = new TcpListener(System.Net.IPAddress.Loopback, 9075);
+        listener.Start();
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var server = await listener.AcceptTcpClientAsync();
+            using var serverStream = server.GetStream();
+            // 要求を読み取るが応答は返さない（接続は生かしたまま）
+            var buf = new byte[1024];
+            await serverStream.ReadAsync(buf);
+            await Task.Delay(1000);
+        });
+
+        var protocol = new MitsubishiMCProtocol { RequestTimeout = TimeSpan.FromMilliseconds(500) };
+        var connectResult = await protocol.ConnectAsync("127.0.0.1", 9075);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            // Act
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await protocol.ReadAsync(new PLCAddress("D", 100, 1));
+            stopwatch.Stop();
+
+            // Assert
+            result.Should().BeNull("応答が無い場合はタイムアウトして null を返すはず");
+            stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3), "RequestTimeout 以内に制御が戻るはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await serverTask;
+            listener.Stop();
+        }
+    }
+
     private static byte[] BuildBinaryReadRequest(byte deviceCode, int address, ushort count)
     {
         var frame = new List<byte>();

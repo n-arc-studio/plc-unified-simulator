@@ -34,6 +34,12 @@ public abstract class PLCProtocolBase : IPLCProtocol, IDisposable, IAsyncDisposa
     public bool IsConnected => _isConnected;
 
     /// <summary>
+    /// 通信要求（読み取り・書き込み・接続）のタイムアウト。既定 5 秒。
+    /// 0 以下の場合、タイムアウトによる打ち切りは行わず CancellationToken のみ有効 (#23)。
+    /// </summary>
+    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// PLCProtocolBaseクラスの新しいインスタンスを初期化します
     /// </summary>
     /// <param name="logger">ログ出力に使用するロガーインスタンス</param>
@@ -149,6 +155,22 @@ public abstract class PLCProtocolBase : IPLCProtocol, IDisposable, IAsyncDisposa
         var isAllSuccess = successCount == totalCount;
         _logger.LogInformation("複数書き込み完了: {SuccessCount}/{TotalCount} 件成功", successCount, totalCount);
         return isAllSuccess;
+    }
+
+    /// <summary>
+    /// ユーザーの CancellationToken と <see cref="RequestTimeout"/> を統合した
+    /// CancellationTokenSource を生成します。応答が無い場合の無限ブロックを防ぐための処理 (#23)。
+    /// </summary>
+    /// <param name="cancellationToken">呼び出し元のキャンセレーショントークン</param>
+    /// <returns>タイムアウトとユーザーキャンセルの双方を反映する CancellationTokenSource（呼び出し元で破棄）</returns>
+    protected CancellationTokenSource CreateTimeoutTokenSource(CancellationToken cancellationToken)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (RequestTimeout > TimeSpan.Zero)
+        {
+            cts.CancelAfter(RequestTimeout);
+        }
+        return cts;
     }
 
     /// <summary>

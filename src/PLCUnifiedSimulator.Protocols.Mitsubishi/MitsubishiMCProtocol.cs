@@ -34,7 +34,9 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         {
             _logger.LogInformation("TCP接続を開始します: {IPAddress}:{Port}", ipAddress, port);
             _tcpClient = new TcpClient();
-            await _tcpClient.ConnectAsync(ipAddress, port, cancellationToken);
+            // 接続にもタイムアウトを適用し、OS 依存の長時間ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
+            await _tcpClient.ConnectAsync(ipAddress, port, timeoutCts.Token);
             _stream = _tcpClient.GetStream();
             _isConnected = true;
             _logger.LogInformation("TCP接続に成功しました: {IPAddress}:{Port}", ipAddress, port);
@@ -108,17 +110,22 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             byte[] response;
             int bytesRead;
 
+            // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
+            var token = timeoutCts.Token;
+
             if (_stream != null)
             {
-                await _stream.WriteAsync(request, cancellationToken);
+                await _stream.WriteAsync(request, token);
                 // TCP はストリームでありフレーム分割・結合が起きるため、ヘッダのデータ長から 1 フレーム分を揃えて読む (#24)
-                response = await ReadMcTcpFrameAsync(_stream, cancellationToken) ?? Array.Empty<byte>();
+                response = await ReadMcTcpFrameAsync(_stream, token) ?? Array.Empty<byte>();
                 bytesRead = response.Length;
             }
             else if (_udpClient != null)
             {
-                await _udpClient.SendAsync(request);
-                var udpResult = await _udpClient.ReceiveAsync();
+                await _udpClient.SendAsync(request, token);
+                // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
+                var udpResult = await _udpClient.ReceiveAsync(token);
                 response = udpResult.Buffer;
                 bytesRead = response.Length;
             }
@@ -149,6 +156,18 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             _logger.LogError("無効なアドレス指定です: {DeviceType}{Address}", address.DeviceType, address.Address);
             throw;
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
+            _logger.LogWarning("デバイス読み取りがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            // ユーザーによるキャンセル
+            _logger.LogInformation("デバイス読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            return null;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "デバイス読み取り中にエラーが発生しました: {DeviceType}{Address}", address.DeviceType, address.Address);
@@ -175,17 +194,22 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             byte[] response;
             int bytesRead;
 
+            // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
+            var token = timeoutCts.Token;
+
             if (_stream != null)
             {
-                await _stream.WriteAsync(request, cancellationToken);
+                await _stream.WriteAsync(request, token);
                 // 応答をヘッダのデータ長から 1 フレーム分揃えて読む (#24)
-                response = await ReadMcTcpFrameAsync(_stream, cancellationToken) ?? Array.Empty<byte>();
+                response = await ReadMcTcpFrameAsync(_stream, token) ?? Array.Empty<byte>();
                 bytesRead = response.Length;
             }
             else if (_udpClient != null)
             {
-                await _udpClient.SendAsync(request);
-                var udpResult = await _udpClient.ReceiveAsync();
+                await _udpClient.SendAsync(request, token);
+                // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
+                var udpResult = await _udpClient.ReceiveAsync(token);
                 response = udpResult.Buffer;
                 bytesRead = response.Length;
             }
@@ -217,6 +241,18 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             // 引数エラーの例外は再スロー
             _logger.LogError("無効なアドレス指定です: {DeviceType}{Address}", address.DeviceType, address.Address);
             throw;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
+            _logger.LogWarning("デバイス書き込みがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            // ユーザーによるキャンセル
+            _logger.LogInformation("デバイス書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            return false;
         }
         catch (Exception ex)
         {

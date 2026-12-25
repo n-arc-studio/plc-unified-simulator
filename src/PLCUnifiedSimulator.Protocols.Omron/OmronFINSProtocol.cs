@@ -28,7 +28,9 @@ public class OmronFINSProtocol : PLCProtocolBase
         try
         {
             _tcpClient = new TcpClient();
-            await _tcpClient.ConnectAsync(ipAddress, port, cancellationToken);
+            // 接続にもタイムアウトを適用し、OS 依存の長時間ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
+            await _tcpClient.ConnectAsync(ipAddress, port, timeoutCts.Token);
             _stream = _tcpClient.GetStream();
 
             // FINS接続確立
@@ -95,18 +97,23 @@ public class OmronFINSProtocol : PLCProtocolBase
             byte[] response;
             int bytesRead;
 
+            // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
+            var token = timeoutCts.Token;
+
             if (_stream != null)
             {
-                await _stream.WriteAsync(request, cancellationToken);
-                var frame = await ReadFinsTcpFrameAsync(_stream, cancellationToken);
+                await _stream.WriteAsync(request, token);
+                var frame = await ReadFinsTcpFrameAsync(_stream, token);
                 if (frame == null) return null;
                 response = frame;
                 bytesRead = frame.Length;
             }
             else if (_udpClient != null)
             {
-                await _udpClient.SendAsync(request);
-                var udpResult = await _udpClient.ReceiveAsync();
+                await _udpClient.SendAsync(request, token);
+                // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
+                var udpResult = await _udpClient.ReceiveAsync(token);
                 response = udpResult.Buffer;
                 bytesRead = response.Length;
             }
@@ -128,6 +135,18 @@ public class OmronFINSProtocol : PLCProtocolBase
 
             return null;
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
+            _logger.LogWarning("デバイス読み取りがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            // ユーザーによるキャンセル
+            _logger.LogInformation("デバイス読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            return null;
+        }
         catch
         {
             return null;
@@ -146,17 +165,22 @@ public class OmronFINSProtocol : PLCProtocolBase
             byte[] response;
             int bytesRead;
 
+            // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
+            var token = timeoutCts.Token;
+
             if (_stream != null)
             {
-                await _stream.WriteAsync(request, cancellationToken);
-                var frame = await ReadFinsTcpFrameAsync(_stream, cancellationToken);
+                await _stream.WriteAsync(request, token);
+                var frame = await ReadFinsTcpFrameAsync(_stream, token);
                 if (frame == null) return false;
                 return IsValidFINSResponse(frame, frame.Length);
             }
             else if (_udpClient != null)
             {
-                await _udpClient.SendAsync(request);
-                var udpResult = await _udpClient.ReceiveAsync();
+                await _udpClient.SendAsync(request, token);
+                // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
+                var udpResult = await _udpClient.ReceiveAsync(token);
                 response = udpResult.Buffer;
                 bytesRead = response.Length;
                 var success = IsValidFINSUdpResponse(response, bytesRead);
@@ -170,6 +194,18 @@ public class OmronFINSProtocol : PLCProtocolBase
             {
                 return false;
             }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
+            _logger.LogWarning("デバイス書き込みがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            // ユーザーによるキャンセル
+            _logger.LogInformation("デバイス書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            return false;
         }
         catch
         {
@@ -194,10 +230,12 @@ public class OmronFINSProtocol : PLCProtocolBase
                 _sourceNodeAddress, 0x00, 0x00, 0x00 // Client node address + reserved
             };
 
-            await _stream.WriteAsync(connectionFrame);
+            // 接続確立の送受信にもタイムアウトを適用し、応答が無い場合の無限ブロックを防ぐ (#23)
+            using var timeoutCts = CreateTimeoutTokenSource(CancellationToken.None);
+            await _stream.WriteAsync(connectionFrame, timeoutCts.Token);
 
             // 応答はヘッダの Length フィールドから総長を計算して完全に読み取る (24 バイト)
-            var response = await ReadFinsTcpFrameAsync(_stream);
+            var response = await ReadFinsTcpFrameAsync(_stream, timeoutCts.Token);
 
             // 応答: FINS(4)+Length(4)+Command(4)+Error(4)+ClientNode(1)+ServerNode(1)+Reserved(2)+MaxFrame(4)
             if (response != null && response.Length >= 24 &&
