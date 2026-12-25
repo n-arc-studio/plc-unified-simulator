@@ -1,6 +1,5 @@
 ﻿using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
 using PLCUnifiedSimulator.GUI.Avalonia.ViewModels;
 using PLCUnifiedSimulator.GUI.Avalonia.Views;
@@ -18,9 +17,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // Line below is needed to remove Avalonia data validation.
-            // Without this line you will get duplicate validations from both Avalonia and the CommunityToolkit.
-            BindingPlugins.DataValidators.RemoveAt(0);
+            // Avalonia 12 ではバインディングプラグイン機構が廃止され、Data Annotations 検証プラグインは
+            // 既定で無効。CommunityToolkit.Mvvm との二重検証回避のための RemoveAt は不要になった (#43)。
             desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainWindowViewModel()

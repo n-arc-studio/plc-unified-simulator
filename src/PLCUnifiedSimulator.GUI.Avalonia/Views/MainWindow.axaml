@@ -16,8 +16,7 @@
         MinHeight="600"
         Background="{DynamicResource SurfaceBrush}"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaChromeHints="NoChrome"
-        SystemDecorations="None"
+        WindowDecorations="None"
         WindowStartupLocation="CenterScreen">
 
     <Window.Styles>
@@ -514,7 +513,7 @@
                                     <TextBox Text="{Binding AutoRefreshInterval}" 
                                             Width="60" 
                                             Classes="modern"
-                                            Watermark="ms"/>
+                                            PlaceholderText="ms"/>
                                 </StackPanel>
                                 
                                 <Button Grid.Column="2" Classes="outlined" Content="更新" 
@@ -569,7 +568,7 @@
                                     <TextBox Text="{Binding LogFilterText}" 
                                             Width="150" 
                                             Classes="modern"
-                                            Watermark="キーワードで検索"/>
+                                            PlaceholderText="キーワードで検索"/>
                                 </StackPanel>
                                 
                                 <Button Grid.Column="2" Classes="outlined" Content="クリア" 

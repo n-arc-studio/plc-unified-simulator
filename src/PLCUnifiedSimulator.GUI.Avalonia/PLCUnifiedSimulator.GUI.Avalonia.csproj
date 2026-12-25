@@ -2,26 +2,30 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- CI (.NET 8 LTS) と全プロジェクトの TFM を揃える。Avalonia 11.1.0 は net8.0 対応済み。 -->
+    <!-- CI (.NET 8 LTS) と全プロジェクトの TFM を揃える。Avalonia 12 は .NET 8 以降のみサポート (#43)。 -->
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- Avalonia 12 ではコンパイル済みバインディングが既定 true になった。v11 からの移行では
+         既存の XAML（DataTemplate 内で x:DataType 未指定の箇所あり）がビルド時にエラー化するため、
+         既定を false に戻して v11 のリフレクションバインディング挙動を維持する (#43)。 -->
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.1.0" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.1.0" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.0" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.1.0" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.1.0" />
+    <!-- Avalonia 12.2.x（サポート中の最新安定系列）。11.1.0 はパッチ提供対象外だった (#43)。 -->
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <!-- DataGrid は上流で非推奨・別リポジトリ化され 12.1.2 で頭打ち（bug fix のみ、12.2.x は未発行）。
+         コア 12.2.2 とは 12.x 内の公開 API 互換により併用可。将来の TreeDataGrid/TableView 移行は別チケット (#43)。 -->
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
 
-    <!-- GHSA-xrw6-gwf8-vvr9 対策。Avalonia 11.1.0 が取り込む Tmds.DBus.Protocol 0.16.0 を、
-         0.16 系へバックポートされたパッチ済み 0.21.3 で上書きピン留め。 -->
-    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+    <!-- Avalonia 12 で Avalonia.Diagnostics はパッケージごと廃止（DevTools は Avalonia Plus 以上へ）。
+         参照を削除 (#43)。 -->
 
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
-    <!-- Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration. -->
-    <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics" Version="11.1.0" />
   </ItemGroup>
 
   <ItemGroup>

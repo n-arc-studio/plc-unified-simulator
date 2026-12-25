@@ -8,15 +8,17 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3">
+    <!-- Avalonia 12 の Headless テスト基盤は xUnit v3 前提になったため、本テストプロジェクトのみ v3 へ移行 (#43)。
+         Avalonia.Headless.XUnit 12.2.2 は xunit.v3.extensibility.core [3.2.2, 4.0.0) を要求するため 3.2.2 に固定。 -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="6.12.0" />
-    <!-- GUI の起動/レイアウトをヘッドレス（実ディスプレイ不要）で検証 (#42)。GUI の Avalonia と同一バージョン。 -->
-    <PackageReference Include="Avalonia.Headless.XUnit" Version="11.1.0" />
+    <!-- GUI の起動/レイアウトをヘッドレス（実ディスプレイ不要）で検証 (#42)。GUI の Avalonia と同一バージョン (#43)。 -->
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2" />
     <PackageReference Include="coverlet.collector" Version="6.0.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
