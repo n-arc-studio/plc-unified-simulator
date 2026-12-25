@@ -9,10 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="9.0.9" />
+    <!-- OPC UA Core 1.5.378.210 が Microsoft.Extensions.Logging >= 10.0.16 を要求するため、
+         テストプロジェクトの Microsoft.Extensions.* を 10.0.16 に統一 (#47)。 -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.5.378.210" />
     <!-- GHSA-7jgj-8wvc-jh57 / GHSA-cmhx-cq75-c4mj 対策。xunit 2.6.1 は NETStandard.Library 1.6.1
          経由で System.Net.Http / System.Text.RegularExpressions 4.3.0 を取り込む。
          2.9.x では当該依存が除去されているため更新。 -->
@@ -36,6 +39,8 @@
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Modbus\PLCUnifiedSimulator.Protocols.Modbus.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Keyence\PLCUnifiedSimulator.Protocols.Keyence.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
+    <!-- OPC UA サーバ (#47) の統合テスト用参照。 -->
+    <ProjectReference Include="..\..\src\PLCUnifiedSimulator.OpcUa\PLCUnifiedSimulator.OpcUa.csproj" />
     <!-- 非対話 CLI クライアント (CliClient) の統合テスト用参照 (#32)。 -->
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Console\PLCUnifiedSimulator.Console.csproj" />
     <!-- GUI 層（MainWindowViewModel / ResponsiveConverter）のテスト用参照 (#15)。

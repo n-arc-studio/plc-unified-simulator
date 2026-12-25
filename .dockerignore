@@ -1,0 +1,16 @@
+# Docker ビルドコンテキストから除外するもの (#47)
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+.gitignore
+.github/
+docs/
+tests/
+artifacts/
+*.md
+docfx.json
+filterConfig.yml
+CodeCoverage.runsettings
+plc-unified-simulator.code-workspace

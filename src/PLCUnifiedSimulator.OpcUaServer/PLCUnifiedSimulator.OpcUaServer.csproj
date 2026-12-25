@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Docker イメージ用の起動ホスト。NuGet 配布対象外 (#47)。 -->
+    <IsPackable>false</IsPackable>
+    <!-- OPC UA スタックはリフレクションに依存するためトリミングしない。 -->
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PLCUnifiedSimulator.OpcUa\PLCUnifiedSimulator.OpcUa.csproj" />
+    <ProjectReference Include="..\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
+    <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
+  </ItemGroup>
+
+</Project>

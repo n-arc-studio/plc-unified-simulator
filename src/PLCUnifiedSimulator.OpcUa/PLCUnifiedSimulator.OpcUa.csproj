@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>PLCUnifiedSimulator.OpcUa</PackageId>
+    <Description>OPC UA server that exposes PLC Unified Simulator devices as an address space (#47)</Description>
+    <PackageTags>PLC;OPC-UA;Server;Industrial</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
+  </ItemGroup>
+
+  <!-- OPC UA スタックは 1.5.x（netstandard2.0）に固定。2.0.x は net10.0 専用で net8.0 では使えない (#47)。 -->
+  <ItemGroup>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.5.378.210" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.5.378.210" />
+  </ItemGroup>
+
+</Project>

@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![API Docs](https://img.shields.io/badge/API%20Docs-GitHub%20Pages-blue)](https://n-arc-studio.github.io/plc-unified-simulator/)
 
-C#で開発されたPLCシミュレータ。三菱Q・iQシリーズ（MCプロトコル）、オムロンFINS（FINSプロトコル）、Modbus TCP、キーエンスKV（SLMP）に対応した統合シミュレーション環境を提供します。
+C#で開発されたPLCシミュレータ。三菱Q・iQシリーズ（MCプロトコル）、オムロンFINS（FINSプロトコル）、Modbus TCP、キーエンスKV（SLMP）に対応した統合シミュレーション環境を提供します。シミュレータは OPC UA サーバとしても動作し、標準クライアントから全デバイスにアクセスできます。
 
 ## 機能
 
@@ -15,6 +15,7 @@ C#で開発されたPLCシミュレータ。三菱Q・iQシリーズ（MCプロ�
 - **オムロンFINSプロトコル**: CPシリーズ、CJシリーズ等対応
 - **Modbus TCP**: コイル / ディスクリート入力 / holding / input レジスタ対応
 - **キーエンスKV SLMP**: R / X / Y / DM / TM / CM デバイス対応（MC 3E バイナリフレーム）
+- **OPC UA サーバ**: シミュレータの全デバイスをアドレス空間として公開。セキュリティポリシー `None` / `Basic256Sha256` 対応、自己署名証明書の自動生成
 
 ### 主要機能
 - PLCデバイスの読み取り（Read）
@@ -36,6 +37,8 @@ PLCUnifiedSimulator/
 │   ├── PLCUnifiedSimulator.Protocols.Modbus/      # Modbus TCP
 │   ├── PLCUnifiedSimulator.Protocols.Keyence/     # キーエンスKV SLMP
 │   ├── PLCUnifiedSimulator.Simulators/     # シミュレータ実装
+│   ├── PLCUnifiedSimulator.OpcUa/          # OPC UA サーバ（デバイス公開）
+│   ├── PLCUnifiedSimulator.OpcUaServer/    # OPC UA サーバ起動ホスト（Docker 用）
 │   ├── PLCUnifiedSimulator.Console/        # コンソールアプリケーション
 │   └── PLCUnifiedSimulator.GUI.Avalonia/   # クロスプラットフォーム GUI
 ├── tests/
@@ -549,8 +552,10 @@ dotnet test --collect:"XPlat Code Coverage"
 | S7comm | Siemens | 対応予定なし | 公式仕様がなくリバースエンジニアリング由来。実機／PLCSIMでの検証環境が無く、シミュレータの正しさを担保できない。新機種（S7-1200/1500）は OPC UA が正攻法。 |
 | EtherNet/IP（CIP） | Rockwell Automation | 対応予定なし | 北米で支配的だが国内需要が薄い。CIP はオブジェクト指向で複雑かつ実装コストが高い。新機種は OPC UA サーバ内蔵が進行中。 |
 
-Siemens・Rockwell 製 PLC に接続したい場合は、OPC UA 対応クライアントを介してください
-（OPC UA サポートは [#47](https://github.com/n-arc-studio/plc-unified-simulator/issues/47) で検討しています）。
+Siemens・Rockwell 製 PLC に接続したい場合は、本リポジトリの OPC UA サーバを介してください。
+OPC UA サーバは [#47](https://github.com/n-arc-studio/plc-unified-simulator/issues/47) で実装済みで、
+`src/PLCUnifiedSimulator.OpcUaServer`（または Docker イメージ）を起動すると、シミュレータの全デバイスが
+OPC UA アドレス空間として公開され、標準的な OPC UA クライアントから読み書きできます。
 方針転換により対応が必要になった場合は、該当 issue（[#49](https://github.com/n-arc-studio/plc-unified-simulator/issues/49) / [#50](https://github.com/n-arc-studio/plc-unified-simulator/issues/50)）を再開してください。
 
 ## 注意事項
