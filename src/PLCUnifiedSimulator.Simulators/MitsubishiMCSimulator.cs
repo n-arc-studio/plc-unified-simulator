@@ -141,14 +141,15 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
         try
         {
             // デバイス情報を取得
+            var subCommand = BitConverter.ToUInt16(request, 13);
             var deviceAddress = BitConverter.ToInt32(request, 15) & 0xFFFFFF; // 3バイト
             var deviceCode = request[18];
             var deviceCount = BitConverter.ToUInt16(request, 19);
 
             var deviceType = GetDeviceTypeFromCode(deviceCode);
 
-            _logger.LogDebug("MC読み取り要求を解析しました: デバイスコード 0x{DeviceCode:X2}, アドレス {DeviceAddress}, カウント {DeviceCount}",
-                deviceCode, deviceAddress, deviceCount);
+            _logger.LogDebug("MC読み取り要求を解析しました: サブコマンド 0x{SubCommand:X4}, デバイスコード 0x{DeviceCode:X2}, アドレス {DeviceAddress}, カウント {DeviceCount}",
+                subCommand, deviceCode, deviceAddress, deviceCount);
 
             // サポートされていないデバイスの場合はエラーを返す
             if (deviceType == null)
@@ -159,18 +160,41 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
 
             var responseData = new List<byte>();
 
-            // 指定されたデバイスからデータを読み取り
-            for (int i = 0; i < deviceCount; i++)
+            if (subCommand == 0x0001)
             {
-                var address = new PLCAddress(deviceType, deviceAddress + i, 1);
-                var data = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 }; // デフォルト値
-                responseData.AddRange(data);
-                _logger.LogDebug("デバイス {DeviceType}{DeviceAddress} のデータを読み取りました: {Data}",
-                    deviceType, deviceAddress + i, BitConverter.ToString(data));
+                // ビットデバイス（16ビット単位アクセス）: deviceAddress はワードアドレス、deviceCount はワード数 (#21)
+                for (int w = 0; w < deviceCount; w++)
+                {
+                    ushort word = 0;
+                    for (int b = 0; b < 16; b++)
+                    {
+                        var bitAddress = (deviceAddress + w) * 16 + b;
+                        var bitData = GetDeviceValue(new PLCAddress(deviceType, bitAddress, 1));
+                        if (bitData != null && bitData.Length > 0 && bitData[0] != 0)
+                        {
+                            word |= (ushort)(1 << b);
+                        }
+                    }
+                    responseData.AddRange(BitConverter.GetBytes(word));
+                    _logger.LogDebug("ワード {WordAddress}（ビット {FirstBit}-{LastBit}）を読み取りました: 0x{Word:X4}",
+                        deviceAddress + w, (deviceAddress + w) * 16, (deviceAddress + w) * 16 + 15, word);
+                }
+            }
+            else
+            {
+                // ワードデバイス（ワード単位アクセス）
+                for (int i = 0; i < deviceCount; i++)
+                {
+                    var address = new PLCAddress(deviceType, deviceAddress + i, 1);
+                    var data = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 }; // デフォルト値
+                    responseData.AddRange(data);
+                    _logger.LogDebug("デバイス {DeviceType}{DeviceAddress} のデータを読み取りました: {Data}",
+                        deviceType, deviceAddress + i, BitConverter.ToString(data));
+                }
             }
 
             var response = CreateMCSuccessResponse(responseData.ToArray());
-            _logger.LogDebug("MC読み取り要求を正常に処理しました: {DeviceCount} デバイス, レスポンスサイズ {ResponseSize} bytes",
+            _logger.LogDebug("MC読み取り要求を正常に処理しました: {DeviceCount} ワード, レスポンスサイズ {ResponseSize} bytes",
                 deviceCount, response.Length);
             return response;
         }
@@ -193,14 +217,15 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
         {
             _logger.LogDebug("MC書き込み要求処理を開始します: データサイズ {Length} bytes", length);
             // デバイス情報を取得
+            var subCommand = BitConverter.ToUInt16(request, 13);
             var deviceAddress = BitConverter.ToInt32(request, 15) & 0xFFFFFF; // 3バイト
             var deviceCode = request[18];
             var deviceCount = BitConverter.ToUInt16(request, 19);
 
             var deviceType = GetDeviceTypeFromCode(deviceCode);
 
-            _logger.LogDebug("MC書き込み要求を解析しました: デバイスコード 0x{DeviceCode:X2}, アドレス {DeviceAddress}, カウント {DeviceCount}",
-                deviceCode, deviceAddress, deviceCount);
+            _logger.LogDebug("MC書き込み要求を解析しました: サブコマンド 0x{SubCommand:X4}, デバイスコード 0x{DeviceCode:X2}, アドレス {DeviceAddress}, カウント {DeviceCount}",
+                subCommand, deviceCode, deviceAddress, deviceCount);
 
             // サポートされていないデバイスの場合はエラーを返す
             if (deviceType == null)
@@ -211,25 +236,51 @@ public class MitsubishiMCSimulator : PLCSimulatorBase
 
             var dataOffset = 21;
 
-            // 指定されたデバイスにデータを書き込み
-            for (int i = 0; i < deviceCount; i++)
+            if (subCommand == 0x0001)
             {
-                if (dataOffset + 2 > length)
+                // ビットデバイス（16ビット単位アクセス）: 各ワードを unpack しビットごとに保存 (#21)
+                for (int w = 0; w < deviceCount; w++)
                 {
-                    _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
-                    break;
-                }
+                    if (dataOffset + 2 > length)
+                    {
+                        _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
+                        break;
+                    }
 
-                var address = new PLCAddress(deviceType, deviceAddress + i, 1);
-                var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
-                SetDeviceValue(address, data);
-                _logger.LogDebug("デバイス {DeviceType}{DeviceAddress} にデータを書き込みました: {Data}",
-                    deviceType, deviceAddress + i, BitConverter.ToString(data));
-                dataOffset += 2;
+                    var word = BitConverter.ToUInt16(request, dataOffset);
+                    for (int b = 0; b < 16; b++)
+                    {
+                        var bitAddress = (deviceAddress + w) * 16 + b;
+                        var bitVal = (word & (1 << b)) != 0;
+                        SetDeviceValue(new PLCAddress(deviceType, bitAddress, 1), bitVal ? new byte[] { 0x01, 0x00 } : new byte[] { 0x00, 0x00 });
+                    }
+                    _logger.LogDebug("ワード {WordAddress}（ビット {FirstBit}-{LastBit}）に 0x{Word:X4} を書き込みました",
+                        deviceAddress + w, (deviceAddress + w) * 16, (deviceAddress + w) * 16 + 15, word);
+                    dataOffset += 2;
+                }
+            }
+            else
+            {
+                // ワードデバイス（ワード単位アクセス）
+                for (int i = 0; i < deviceCount; i++)
+                {
+                    if (dataOffset + 2 > length)
+                    {
+                        _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
+                        break;
+                    }
+
+                    var address = new PLCAddress(deviceType, deviceAddress + i, 1);
+                    var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
+                    SetDeviceValue(address, data);
+                    _logger.LogDebug("デバイス {DeviceType}{DeviceAddress} にデータを書き込みました: {Data}",
+                        deviceType, deviceAddress + i, BitConverter.ToString(data));
+                    dataOffset += 2;
+                }
             }
 
             var response = CreateMCSuccessResponse(Array.Empty<byte>());
-            _logger.LogDebug("MC書き込み要求を正常に処理しました: {DeviceCount} デバイス", deviceCount);
+            _logger.LogDebug("MC書き込み要求を正常に処理しました: {DeviceCount} ワード", deviceCount);
             return response;
         }
         catch (Exception ex)

@@ -576,6 +576,128 @@ public class IntegrationTests : TestBase
         PLCErrorCode.GetMessage(0xABCD).Should().Be("エラーコード 0xABCD", "既知外のコードは 16 進表記で返す");
     }
 
+    [Fact]
+    public async Task MitsubishiMCProtocol_BitDevice_Should_Set_Bit_Without_Affecting_Neighbors()
+    {
+        // Arrange - M10 を ON にしても M11 は OFF のまま、ビット独立性を検証 (#21)
+        using var simulator = new MitsubishiMCSimulator();
+        await simulator.StartUdpAsync(9078);
+
+        var protocol = new MitsubishiMCProtocol();
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9078);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            // Act - M10 のみ ON
+            (await protocol.WriteAsync(new PLCAddress("M", 10, 1), new byte[] { 0x01, 0x00 })).Should().BeTrue();
+            await Task.Delay(50);
+
+            // Assert - M10=ON / M11=OFF（read-modify-write により近傍ビットを保持）
+            var m10 = await protocol.ReadAsync(new PLCAddress("M", 10, 1));
+            var m11 = await protocol.ReadAsync(new PLCAddress("M", 11, 1));
+            m10.Should().NotBeNull();
+            m11.Should().NotBeNull();
+            ((m10!.Data[0] & 0x01) != 0).Should().BeTrue("M10 は ON のはず");
+            ((m11!.Data[0] & 0x01) != 0).Should().BeFalse("M11 は OFF のままのはず");
+
+            // Act - M11 を ON（M10 を保持すべき）
+            (await protocol.WriteAsync(new PLCAddress("M", 11, 1), new byte[] { 0x01, 0x00 })).Should().BeTrue();
+            await Task.Delay(50);
+
+            // Assert - M10=ON 維持 / M11=ON
+            var m10After = await protocol.ReadAsync(new PLCAddress("M", 10, 1));
+            var m11After = await protocol.ReadAsync(new PLCAddress("M", 11, 1));
+            ((m10After!.Data[0] & 0x01) != 0).Should().BeTrue("M10 は ON を維持するはず");
+            ((m11After!.Data[0] & 0x01) != 0).Should().BeTrue("M11 は ON になるはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_Should_Use_Bit_Access_Subcommand_For_Bit_Device()
+    {
+        // Arrange - ビットデバイス(M)はサブコマンド 0x0001、ワード(D)は 0x0000 を使うことを検証 (#21)
+        var listener = new TcpListener(System.Net.IPAddress.Loopback, 9079);
+        listener.Start();
+        var capturedSubCommands = new List<ushort>();
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var server = await listener.AcceptTcpClientAsync();
+            using var serverStream = server.GetStream();
+            for (int k = 0; k < 2; k++)
+            {
+                var req = await ReadBytesExactlyAsync(serverStream, 21);
+                if (req == null)
+                {
+                    break;
+                }
+                capturedSubCommands.Add(BitConverter.ToUInt16(req, 13));
+                var resp = BuildBinarySuccessResponse(Array.Empty<byte>());
+                await serverStream.WriteAsync(resp);
+            }
+        });
+
+        var protocol = new MitsubishiMCProtocol();
+        var connectResult = await protocol.ConnectAsync("127.0.0.1", 9079);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            await protocol.ReadAsync(new PLCAddress("M", 100, 1)); // ビットデバイス
+            await protocol.ReadAsync(new PLCAddress("D", 100, 1)); // ワードデバイス
+            await Task.Delay(100);
+
+            capturedSubCommands.Should().HaveCount(2);
+            capturedSubCommands[0].Should().Be(0x0001, "ビットデバイスは 16ビット単位アクセス(0x0001)を使うはず");
+            capturedSubCommands[1].Should().Be(0x0000, "ワードデバイスはワード単位アクセス(0x0000)を使うはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await serverTask;
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_BitDevice_Should_RoundTrip_NonAligned_Bit()
+    {
+        // Arrange - ワード境界に揃わないビット(M600)でも値が正しく往復することを検証 (#21)
+        using var simulator = new MitsubishiMCSimulator();
+        await simulator.StartUdpAsync(9080);
+
+        var protocol = new MitsubishiMCProtocol();
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9080);
+        connectResult.Should().BeTrue();
+
+        var address = new PLCAddress("M", 600, 1); // 600 % 16 = 8（ワード内オフセット 8）
+
+        try
+        {
+            (await protocol.WriteAsync(address, new byte[] { 0x01, 0x00 })).Should().BeTrue();
+            await Task.Delay(50);
+
+            var read = await protocol.ReadAsync(address);
+            read.Should().NotBeNull();
+            ((read!.Data[0] & 0x01) != 0).Should().BeTrue("M600 は ON のはず");
+
+            // 同じワード内の他ビット(M599)は OFF のまま
+            var neighbor = await protocol.ReadAsync(new PLCAddress("M", 599, 1));
+            ((neighbor!.Data[0] & 0x01) != 0).Should().BeFalse("M599 は OFF のままのはず");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
     private static byte[] BuildBinaryErrorResponse(ushort errorCode)
     {
         var frame = new List<byte>();

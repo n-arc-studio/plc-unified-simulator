@@ -112,40 +112,22 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             // デバイスアクセス前の検証
             ValidateDeviceAccess(address);
 
-            var request = CreateReadRequest(address);
-            byte[] response;
-            int bytesRead;
-
             // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
             using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
             var token = timeoutCts.Token;
 
-            if (_stream != null)
-            {
-                await _stream.WriteAsync(request, token);
-                // TCP はストリームでありフレーム分割・結合が起きるため、ヘッダのデータ長から 1 フレーム分を揃えて読む (#24)
-                response = await ReadMcTcpFrameAsync(_stream, token) ?? Array.Empty<byte>();
-                bytesRead = response.Length;
-            }
-            else if (_udpClient != null)
-            {
-                await _udpClient.SendAsync(request, token);
-                // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
-                var udpResult = await _udpClient.ReceiveAsync(token);
-                response = udpResult.Buffer;
-                bytesRead = response.Length;
-            }
-            else
-            {
-                _logger.LogWarning("読み取り要求が拒否されました: 通信チャネルが初期化されていません");
-                return PLCReadResult.CommunicationFailure("通信チャネルが初期化されていません");
-            }
+            var request = CreateReadRequest(address);
+            var response = await SendRequestAsync(request, token);
+            var bytesRead = response.Length;
 
             // PLC から返されたエラーコードを取得 (#22)
             var errorCode = GetResponseErrorCode(response, bytesRead);
             if (bytesRead >= 13 && errorCode == 0)
             {
-                var data = ExtractDataFromResponse(response, bytesRead, address.Size * 2); // 2 bytes per word
+                // ワードデバイスとビットデバイスでデータの取り出し方が異なる (#21)
+                var data = IsWordDevice(address.DeviceType)
+                    ? ExtractDataFromResponse(response, bytesRead, address.Size * 2) // 2 bytes per word
+                    : ExtractBitDataFromResponse(response, bytesRead, address);
                 _logger.LogDebug("デバイス読み取りに成功しました: {DeviceType}{Address}, データサイズ: {DataSize} bytes", address.DeviceType, address.Address, data.Length);
                 return PLCReadResult.Ok(data);
             }
@@ -211,34 +193,26 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             // デバイスアクセス前の検証
             ValidateDeviceAccess(address);
 
-            var request = CreateWriteRequest(address, data);
-            byte[] response;
-            int bytesRead;
-
             // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
             using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
             var token = timeoutCts.Token;
 
-            if (_stream != null)
+            // ビットデバイスの書き込みは MC のバッチ書き込みがワード単位のため、
+            // 同じワード内の他ビットを保持するよう read-modify-write を行う (#21)。
+            byte[] payload = data;
+            if (!IsWordDevice(address.DeviceType))
             {
-                await _stream.WriteAsync(request, token);
-                // 応答をヘッダのデータ長から 1 フレーム分揃えて読む (#24)
-                response = await ReadMcTcpFrameAsync(_stream, token) ?? Array.Empty<byte>();
-                bytesRead = response.Length;
+                var merged = await ReadModifyWriteBitsAsync(address, data, token);
+                if (merged == null)
+                {
+                    return PLCWriteResult.CommunicationFailure("ビットデバイス書き込み前の読み取りに失敗しました");
+                }
+                payload = merged;
             }
-            else if (_udpClient != null)
-            {
-                await _udpClient.SendAsync(request, token);
-                // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
-                var udpResult = await _udpClient.ReceiveAsync(token);
-                response = udpResult.Buffer;
-                bytesRead = response.Length;
-            }
-            else
-            {
-                _logger.LogWarning("書き込み要求が拒否されました: 通信チャネルが初期化されていません");
-                return PLCWriteResult.CommunicationFailure("通信チャネルが初期化されていません");
-            }
+
+            var request = CreateWriteRequest(address, payload);
+            var response = await SendRequestAsync(request, token);
+            var bytesRead = response.Length;
 
             // PLC から返されたエラーコードを取得 (#22)
             var errorCode = GetResponseErrorCode(response, bytesRead);
@@ -316,14 +290,15 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         // コマンド
         frame.AddRange(BitConverter.GetBytes((ushort)0x0401)); // バッチ読み出し
 
-        // サブコマンド
-        frame.AddRange(BitConverter.GetBytes((ushort)0x0000));
+        // サブコマンド（ワード: 0x0000 / ビット: 0x0001）(#21)
+        var plan = GetAccessPlan(address);
+        frame.AddRange(BitConverter.GetBytes(plan.SubCommand));
 
-        // デバイスコードとアドレス
+        // デバイスコードとアドレス（ビットデバイスはワードアドレスへ変換）(#21)
         var deviceInfo = GetDeviceInfo(address.DeviceType);
-        frame.AddRange(BitConverter.GetBytes(address.Address).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
+        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
         frame.Add(deviceInfo.Code); // デバイスコード
-        frame.AddRange(BitConverter.GetBytes((ushort)address.Size)); // デバイス点数
+        frame.AddRange(BitConverter.GetBytes((ushort)plan.Count)); // 点数（ワード単位）
 
         return frame.ToArray();
     }
@@ -333,11 +308,12 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         // MCプロトコル ASCII バッチ読み出し要求フレーム
         var deviceInfo = GetDeviceInfo(address.DeviceType);
 
+        var plan = GetAccessPlan(address);
         var command = $"0401" + // コマンド
-                     $"0000" + // サブコマンド
-                     $"{address.Address:D6}" + // デバイス番号（6桁）
+                     $"{plan.SubCommand:X4}" + // サブコマンド（ワード: 0000 / ビット: 0001）(#21)
+                     $"{plan.DeviceNumber:D6}" + // デバイス番号（6桁、ビットはワード番号）
                      $"{address.DeviceType}" + // デバイスコード
-                     $"{address.Size:D4}"; // 点数（4桁）
+                     $"{plan.Count:D4}"; // 点数（ワード単位）
 
         var frame = new List<byte>();
         frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
@@ -379,14 +355,15 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         // コマンド
         frame.AddRange(BitConverter.GetBytes((ushort)0x1401)); // バッチ書き込み
 
-        // サブコマンド
-        frame.AddRange(BitConverter.GetBytes((ushort)0x0000));
+        // サブコマンド（ワード: 0x0000 / ビット: 0x0001）(#21)
+        var plan = GetAccessPlan(address);
+        frame.AddRange(BitConverter.GetBytes(plan.SubCommand));
 
-        // デバイスコードとアドレス
+        // デバイスコードとアドレス（ビットデバイスはワードアドレスへ変換）(#21)
         var deviceInfo = GetDeviceInfo(address.DeviceType);
-        frame.AddRange(BitConverter.GetBytes(address.Address).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
+        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
         frame.Add(deviceInfo.Code); // デバイスコード
-        frame.AddRange(BitConverter.GetBytes((ushort)address.Size)); // デバイス点数
+        frame.AddRange(BitConverter.GetBytes((ushort)plan.Count)); // 点数（ワード単位）
 
         // データ
         frame.AddRange(data);
@@ -399,12 +376,13 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         // MCプロトコル ASCII バッチ書き込み要求フレーム
         var deviceInfo = GetDeviceInfo(address.DeviceType);
 
+        var plan = GetAccessPlan(address);
         var dataHex = Convert.ToHexString(data);
         var command = $"1401" + // コマンド
-                     $"0000" + // サブコマンド
-                     $"{address.Address:D6}" + // デバイス番号（6桁）
+                     $"{plan.SubCommand:X4}" + // サブコマンド（ワード: 0000 / ビット: 0001）(#21)
+                     $"{plan.DeviceNumber:D6}" + // デバイス番号（6桁、ビットはワード番号）
                      $"{address.DeviceType}" + // デバイスコード
-                     $"{address.Size:D4}" + // 点数（4桁）
+                     $"{plan.Count:D4}" + // 点数（ワード単位）
                      dataHex; // データ（16進ASCII）
 
         var frame = new List<byte>();
@@ -457,6 +435,122 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             Array.Copy(response, dataStart, data, 0, Math.Min(dataSize, length - dataStart));
         }
         return data;
+    }
+
+    /// <summary>
+    /// デバイスアクセスの転送計画（サブコマンド・デバイス番号・点数・ビットオフセット）を計算する (#21)。
+    /// ワードデバイスはそのまま（サブコマンド 0x0000）、ビットデバイスはワードアドレスへ変換しサブコマンド 0x0001 を使う。
+    /// </summary>
+    private (ushort SubCommand, int DeviceNumber, int Count, int BitOffset, int WordCount) GetAccessPlan(PLCAddress address)
+    {
+        if (IsWordDevice(address.DeviceType))
+        {
+            return (0x0000, address.Address, address.Size, 0, address.Size);
+        }
+
+        // ビットデバイス: 16ビット単位アクセス。先頭ワード・ビットオフセット・必要なワード数を算出
+        var startWord = address.Address / 16;
+        var bitOffset = address.Address % 16;
+        var wordCount = (bitOffset + address.Size + 15) / 16;
+        return (0x0001, startWord, wordCount, bitOffset, wordCount);
+    }
+
+    /// <summary>
+    /// 要求フレームを送信し、応答フレームを受信する。TCP/UDP を共通化した処理 (#21 で read-modify-write 用に抽出)。
+    /// </summary>
+    private async Task<byte[]> SendRequestAsync(byte[] request, CancellationToken cancellationToken)
+    {
+        if (_stream != null)
+        {
+            await _stream.WriteAsync(request, cancellationToken);
+            // TCP はストリームでありフレーム分割・結合が起きるため、ヘッダのデータ長から 1 フレーム分を揃えて読む (#24)
+            return await ReadMcTcpFrameAsync(_stream, cancellationToken) ?? Array.Empty<byte>();
+        }
+
+        if (_udpClient != null)
+        {
+            await _udpClient.SendAsync(request, cancellationToken);
+            // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
+            var udpResult = await _udpClient.ReceiveAsync(cancellationToken);
+            return udpResult.Buffer;
+        }
+
+        throw new InvalidOperationException("通信チャネルが初期化されていません");
+    }
+
+    /// <summary>
+    /// ビットデバイスの応答から、要求ビット範囲を先頭ビット = Data[0] bit0 となるよう再パックして取り出す (#21)。
+    /// </summary>
+    private byte[] ExtractBitDataFromResponse(byte[] response, int length, PLCAddress address)
+    {
+        var plan = GetAccessPlan(address);
+        var raw = ExtractDataFromResponse(response, length, plan.WordCount * 2);
+        return ShiftBitsRight(raw, plan.BitOffset);
+    }
+
+    /// <summary>
+    /// ビットベクトル（リトルエンディアン）を bitOffset 分だけ右シフトし、bit0 を要求先頭ビットに揃える (#21)。
+    /// </summary>
+    private static byte[] ShiftBitsRight(byte[] raw, int bitOffset)
+    {
+        var result = new byte[raw.Length];
+        for (int i = bitOffset; i < raw.Length * 8; i++)
+        {
+            if ((raw[i / 8] & (1 << (i % 8))) != 0)
+            {
+                var dst = i - bitOffset;
+                result[dst / 8] |= (byte)(1 << (dst % 8));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// ビットベクトル（リトルエンディアン）の bitOffset から bitCount ビット分を data の下位ビットで上書きする (#21)。
+    /// </summary>
+    private static void MergeBits(byte[] raw, int bitOffset, byte[] data, int bitCount)
+    {
+        for (int i = 0; i < bitCount; i++)
+        {
+            var dst = bitOffset + i;
+            if (dst >= raw.Length * 8)
+            {
+                break;
+            }
+
+            var srcByte = i / 8;
+            var bitVal = srcByte < data.Length && (data[srcByte] & (1 << (i % 8))) != 0;
+            if (bitVal)
+            {
+                raw[dst / 8] |= (byte)(1 << (dst % 8));
+            }
+            else
+            {
+                raw[dst / 8] &= (byte)~(1 << (dst % 8));
+            }
+        }
+    }
+
+    /// <summary>
+    /// ビットデバイス書き込み用の read-modify-write。対象ワードを読み出して要求ビットのみを更新したワードデータを返す (#21)。
+    /// 読み取り失敗時は null を返す。
+    /// </summary>
+    private async Task<byte[]?> ReadModifyWriteBitsAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken)
+    {
+        var plan = GetAccessPlan(address);
+        var readRequest = CreateReadRequest(address);
+        var response = await SendRequestAsync(readRequest, cancellationToken);
+        var bytesRead = response.Length;
+        var errorCode = GetResponseErrorCode(response, bytesRead);
+        if (bytesRead < 13 || errorCode != 0)
+        {
+            _logger.LogWarning("ビットデバイス書き込み前の読み取りに失敗しました: {DeviceType}{Address} - 0x{ErrorCode:X4}", address.DeviceType, address.Address, errorCode);
+            return null;
+        }
+
+        var raw = ExtractDataFromResponse(response, bytesRead, plan.WordCount * 2);
+        MergeBits(raw, plan.BitOffset, data, address.Size);
+        return raw;
     }
 
     /// <summary>
