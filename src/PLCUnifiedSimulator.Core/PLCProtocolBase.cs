@@ -91,6 +91,23 @@ public abstract class PLCProtocolBase : IPLCProtocol, IDisposable, IAsyncDisposa
     public abstract Task<bool> WriteAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// PLC からデータを読み取り、成功可否・データ・PLC から返されたエラーコードを含む結果を返します (#22)。
+    /// </summary>
+    /// <param name="address">読み取り対象の PLC アドレス</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>読み取り結果（成功可否・データ・エラーコード）</returns>
+    public abstract Task<PLCReadResult> ReadWithResultAsync(PLCAddress address, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// PLC にデータを書き込み、成功可否・PLC から返されたエラーコードを含む結果を返します (#22)。
+    /// </summary>
+    /// <param name="address">書き込み対象の PLC アドレス</param>
+    /// <param name="data">書き込むバイナリデータ</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>書き込み結果（成功可否・エラーコード）</returns>
+    public abstract Task<PLCWriteResult> WriteWithResultAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// 複数のPLCアドレスからデータを一括で読み取ります
     /// </summary>
     /// <param name="addresses">読み取り対象のPLCアドレスのコレクション</param>

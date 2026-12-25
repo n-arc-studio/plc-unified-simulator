@@ -87,8 +87,14 @@ public class OmronFINSProtocol : PLCProtocolBase
 
     public override async Task<PLCData?> ReadAsync(PLCAddress address, CancellationToken cancellationToken = default)
     {
+        var result = await ReadWithResultAsync(address, cancellationToken);
+        return result.Success ? new PLCData(address, result.Data!) : null;
+    }
+
+    public override async Task<PLCReadResult> ReadWithResultAsync(PLCAddress address, CancellationToken cancellationToken = default)
+    {
         if (!_isConnected)
-            return null;
+            return PLCReadResult.CommunicationFailure("接続されていません");
 
         try
         {
@@ -105,7 +111,7 @@ public class OmronFINSProtocol : PLCProtocolBase
             {
                 await _stream.WriteAsync(request, token);
                 var frame = await ReadFinsTcpFrameAsync(_stream, token);
-                if (frame == null) return null;
+                if (frame == null) return PLCReadResult.CommunicationFailure("応答を受信できませんでした");
                 response = frame;
                 bytesRead = frame.Length;
             }
@@ -119,51 +125,61 @@ public class OmronFINSProtocol : PLCProtocolBase
             }
             else
             {
-                return null;
+                return PLCReadResult.CommunicationFailure("通信チャネルが初期化されていません");
             }
 
-            if ((_udpClient == null && IsValidFINSResponse(response, bytesRead)) ||
-                (_udpClient != null && IsValidFINSUdpResponse(response, bytesRead)))
+            var isUdp = _udpClient != null;
+            // PLC から返されたエラーコード（MRC/SRC）を取得 (#22)
+            var errorCode = GetFinsErrorCode(response, bytesRead, isUdp);
+            if (errorCode == 0)
             {
-                var data = (_udpClient == null)
-                    ? ExtractDataFromResponse(response, bytesRead, address.Size * 2)
-                    : ExtractDataFromUdpResponse(response, bytesRead, address.Size * 2);
-                return new PLCData(address, data);
+                var data = isUdp
+                    ? ExtractDataFromUdpResponse(response, bytesRead, address.Size * 2)
+                    : ExtractDataFromResponse(response, bytesRead, address.Size * 2);
+                return PLCReadResult.Ok(data);
+            }
+
+            if (errorCode != 0xFFFF)
+            {
+                _logger.LogWarning("デバイス読み取りで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, PLCErrorCode.GetMessage(errorCode));
+                return PLCReadResult.Error(errorCode);
             }
 
             _logger.LogWarning("デバイス読み取りに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
-
-            return null;
+            return PLCReadResult.CommunicationFailure("無効なレスポンスを受信しました");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
             _logger.LogWarning("デバイス読み取りがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
-            return null;
+            return PLCReadResult.CommunicationFailure($"要求がタイムアウトしました ({RequestTimeout})");
         }
         catch (OperationCanceledException)
         {
             // ユーザーによるキャンセル
             _logger.LogInformation("デバイス読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
-            return null;
+            return PLCReadResult.CommunicationFailure("要求がキャンセルされました");
         }
-        catch
+        catch (Exception ex)
         {
-            return null;
+            return PLCReadResult.CommunicationFailure($"読み取り中にエラーが発生しました: {ex.Message}");
         }
     }
 
     public override async Task<bool> WriteAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default)
     {
+        var result = await WriteWithResultAsync(address, data, cancellationToken);
+        return result.Success;
+    }
+
+    public override async Task<PLCWriteResult> WriteWithResultAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default)
+    {
         if (!_isConnected)
-            return false;
+            return PLCWriteResult.CommunicationFailure("接続されていません");
 
         try
         {
             var request = _udpClient == null ? CreateWriteRequest(address, data) : CreateUdpWriteRequest(address, data);
-
-            byte[] response;
-            int bytesRead;
 
             // 要求タイムアウトとユーザーの CancellationToken を統合し、応答が無い場合の無限ブロックを防ぐ (#23)
             using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
@@ -173,43 +189,52 @@ public class OmronFINSProtocol : PLCProtocolBase
             {
                 await _stream.WriteAsync(request, token);
                 var frame = await ReadFinsTcpFrameAsync(_stream, token);
-                if (frame == null) return false;
-                return IsValidFINSResponse(frame, frame.Length);
+                if (frame == null) return PLCWriteResult.CommunicationFailure("応答を受信できませんでした");
+                var tcpErrorCode = GetFinsErrorCode(frame, frame.Length, isUdp: false);
+                if (tcpErrorCode == 0) return PLCWriteResult.Ok();
+                if (tcpErrorCode != 0xFFFF)
+                {
+                    _logger.LogWarning("デバイス書き込みで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, tcpErrorCode, PLCErrorCode.GetMessage(tcpErrorCode));
+                    return PLCWriteResult.Error(tcpErrorCode);
+                }
+                return PLCWriteResult.CommunicationFailure("無効なレスポンスを受信しました");
             }
             else if (_udpClient != null)
             {
                 await _udpClient.SendAsync(request, token);
                 // ReceiveAsync() はオーバーロード選択によりトークンを無視するため、明示的にトークンを渡す (#23)
                 var udpResult = await _udpClient.ReceiveAsync(token);
-                response = udpResult.Buffer;
-                bytesRead = response.Length;
-                var success = IsValidFINSUdpResponse(response, bytesRead);
-                if (!success)
+                var response = udpResult.Buffer;
+                var errorCode = GetFinsErrorCode(response, response.Length, isUdp: true);
+                if (errorCode == 0) return PLCWriteResult.Ok();
+                if (errorCode != 0xFFFF)
                 {
-                    _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
+                    _logger.LogWarning("デバイス書き込みで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, PLCErrorCode.GetMessage(errorCode));
+                    return PLCWriteResult.Error(errorCode);
                 }
-                return success;
+                _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, response.Length, BitConverter.ToString(response, 0, Math.Min(response.Length, response.Length)));
+                return PLCWriteResult.CommunicationFailure("無効なレスポンスを受信しました");
             }
             else
             {
-                return false;
+                return PLCWriteResult.CommunicationFailure("通信チャネルが初期化されていません");
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
             _logger.LogWarning("デバイス書き込みがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
-            return false;
+            return PLCWriteResult.CommunicationFailure($"要求がタイムアウトしました ({RequestTimeout})");
         }
         catch (OperationCanceledException)
         {
             // ユーザーによるキャンセル
             _logger.LogInformation("デバイス書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
-            return false;
+            return PLCWriteResult.CommunicationFailure("要求がキャンセルされました");
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            return PLCWriteResult.CommunicationFailure($"書き込み中にエラーが発生しました: {ex.Message}");
         }
     }
 
@@ -384,22 +409,25 @@ public class OmronFINSProtocol : PLCProtocolBase
         return frame;
     }
 
-    private bool IsValidFINSResponse(byte[] response, int length)
+    /// <summary>
+    /// FINS 応答から PLC が返したエラーコード（MRC/SRC を結合）を取得します（0 は正常）(#22)。
+    /// フレームが短すぎる場合は不明エラーとして 0xFFFF を返します。
+    /// </summary>
+    /// <param name="response">応答データ</param>
+    /// <param name="length">応答の有効長</param>
+    /// <param name="isUdp">UDP 応答（TCP ヘッダなし）の場合は true</param>
+    private static ushort GetFinsErrorCode(byte[] response, int length, bool isUdp)
     {
-        // FINS/TCP 応答: TCPヘッダ(16) + FINS応答ヘッダ(ICF..SID=10, MRC=26, SRC=27) → 最低28バイト
-        if (length < 28) return false;
+        if (isUdp)
+        {
+            // UDP FINS 応答: ICF(0)..SID(9), MRC(10), SRC(11)
+            if (length < 12) return 0xFFFF;
+            return (ushort)((response[10] << 8) | response[11]);
+        }
 
-        // FINS応答の結果コード (MRC/SRC) をチェック
-        return response[26] == 0x00 && response[27] == 0x00;
-    }
-
-    // UDP (TCPヘッダなし) 用の応答検証
-    private bool IsValidFINSUdpResponse(byte[] response, int length)
-    {
-        if (length < 12) return false;
-        // UDP FINS応答: ICF(0xC0), RSV, GCT, DNA,DA1,DA2, SNA,SA1,SA2, SID, MRC,SRC
-        // 正常は MRC/SRC が 0x00/0x00
-        return response[10] == 0x00 && response[11] == 0x00;
+        // FINS/TCP 応答: TCPヘッダ(16) + FINS応答ヘッダ → MRC(26), SRC(27)
+        if (length < 28) return 0xFFFF;
+        return (ushort)((response[26] << 8) | response[27]);
     }
 
     private byte[] ExtractDataFromResponse(byte[] response, int length, int dataSize)

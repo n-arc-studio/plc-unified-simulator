@@ -93,10 +93,16 @@ public class MitsubishiMCProtocol : PLCProtocolBase
 
     public override async Task<PLCData?> ReadAsync(PLCAddress address, CancellationToken cancellationToken = default)
     {
+        var result = await ReadWithResultAsync(address, cancellationToken);
+        return result.Success ? new PLCData(address, result.Data!) : null;
+    }
+
+    public override async Task<PLCReadResult> ReadWithResultAsync(PLCAddress address, CancellationToken cancellationToken = default)
+    {
         if (!_isConnected)
         {
             _logger.LogWarning("読み取り要求が拒否されました: 接続されていません");
-            return null;
+            return PLCReadResult.CommunicationFailure("接続されていません");
         }
 
         try
@@ -132,17 +138,26 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             else
             {
                 _logger.LogWarning("読み取り要求が拒否されました: 通信チャネルが初期化されていません");
-                return null;
+                return PLCReadResult.CommunicationFailure("通信チャネルが初期化されていません");
             }
 
-            if (IsValidResponse(response, bytesRead))
+            // PLC から返されたエラーコードを取得 (#22)
+            var errorCode = GetResponseErrorCode(response, bytesRead);
+            if (bytesRead >= 13 && errorCode == 0)
             {
                 var data = ExtractDataFromResponse(response, bytesRead, address.Size * 2); // 2 bytes per word
                 _logger.LogDebug("デバイス読み取りに成功しました: {DeviceType}{Address}, データサイズ: {DataSize} bytes", address.DeviceType, address.Address, data.Length);
-                return new PLCData(address, data);
+                return PLCReadResult.Ok(data);
             }
+
+            if (bytesRead >= 13)
+            {
+                _logger.LogWarning("デバイス読み取りで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, PLCErrorCode.GetMessage(errorCode));
+                return PLCReadResult.Error(errorCode);
+            }
+
             _logger.LogWarning("デバイス読み取りに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
-            return null;
+            return PLCReadResult.CommunicationFailure("無効なレスポンスを受信しました");
         }
         catch (NotSupportedException)
         {
@@ -160,27 +175,33 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         {
             // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
             _logger.LogWarning("デバイス読み取りがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
-            return null;
+            return PLCReadResult.CommunicationFailure($"要求がタイムアウトしました ({RequestTimeout})");
         }
         catch (OperationCanceledException)
         {
             // ユーザーによるキャンセル
             _logger.LogInformation("デバイス読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
-            return null;
+            return PLCReadResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "デバイス読み取り中にエラーが発生しました: {DeviceType}{Address}", address.DeviceType, address.Address);
-            return null;
+            return PLCReadResult.CommunicationFailure($"読み取り中にエラーが発生しました: {ex.Message}");
         }
     }
 
     public override async Task<bool> WriteAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default)
     {
+        var result = await WriteWithResultAsync(address, data, cancellationToken);
+        return result.Success;
+    }
+
+    public override async Task<PLCWriteResult> WriteWithResultAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default)
+    {
         if (!_isConnected)
         {
             _logger.LogWarning("書き込み要求が拒否されました: 接続されていません");
-            return false;
+            return PLCWriteResult.CommunicationFailure("接続されていません");
         }
 
         try
@@ -216,19 +237,25 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             else
             {
                 _logger.LogWarning("書き込み要求が拒否されました: 通信チャネルが初期化されていません");
-                return false;
+                return PLCWriteResult.CommunicationFailure("通信チャネルが初期化されていません");
             }
 
-            var success = IsValidResponse(response, bytesRead);
-            if (success)
+            // PLC から返されたエラーコードを取得 (#22)
+            var errorCode = GetResponseErrorCode(response, bytesRead);
+            if (bytesRead >= 13 && errorCode == 0)
             {
                 _logger.LogDebug("デバイス書き込みに成功しました: {DeviceType}{Address}", address.DeviceType, address.Address);
+                return PLCWriteResult.Ok();
             }
-            else
+
+            if (bytesRead >= 13)
             {
-                _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
+                _logger.LogWarning("デバイス書き込みで PLC エラーが返されました: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, PLCErrorCode.GetMessage(errorCode));
+                return PLCWriteResult.Error(errorCode);
             }
-            return success;
+
+            _logger.LogWarning("デバイス書き込みに失敗しました: 無効なレスポンスを受信しました - {DeviceType}{Address} (生データ {BytesRead} バイト: {RawData})", address.DeviceType, address.Address, bytesRead, BitConverter.ToString(response, 0, Math.Min(bytesRead, response.Length)));
+            return PLCWriteResult.CommunicationFailure("無効なレスポンスを受信しました");
         }
         catch (NotSupportedException)
         {
@@ -246,18 +273,18 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         {
             // タイムアウト（ユーザーキャンセルではなく RequestTimeout による打ち切り）
             _logger.LogWarning("デバイス書き込みがタイムアウトしました ({Timeout}): {DeviceType}{Address}", RequestTimeout, address.DeviceType, address.Address);
-            return false;
+            return PLCWriteResult.CommunicationFailure($"要求がタイムアウトしました ({RequestTimeout})");
         }
         catch (OperationCanceledException)
         {
             // ユーザーによるキャンセル
             _logger.LogInformation("デバイス書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
-            return false;
+            return PLCWriteResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "デバイス書き込み中にエラーが発生しました: {DeviceType}{Address}", address.DeviceType, address.Address);
-            return false;
+            return PLCWriteResult.CommunicationFailure($"書き込み中にエラーが発生しました: {ex.Message}");
         }
     }
 
@@ -392,9 +419,17 @@ public class MitsubishiMCProtocol : PLCProtocolBase
         return frame.ToArray();
     }
 
-    private bool IsValidResponse(byte[] response, int length)
+    /// <summary>
+    /// MC プロトコル応答から PLC が返したエラーコードを取得します（0 は正常）(#22)。
+    /// サブヘッダ "D000" の場合はオフセット 11 のエラーコード、それ以外は末尾付近をフォールバックとして参照します。
+    /// フレームが短すぎる場合は不明エラーとして 0xFFFF を返します。
+    /// </summary>
+    private static ushort GetResponseErrorCode(byte[] response, int length)
     {
-        if (length < 13) return false;
+        if (length < 13)
+        {
+            return 0xFFFF; // 不正フレーム → 不明エラー
+        }
 
         // サブヘッダ確認
         if (length >= 4)
@@ -403,15 +438,13 @@ public class MitsubishiMCProtocol : PLCProtocolBase
             if (subHeader == "D000")
             {
                 // 応答データ長(9-10)の後にエラーコード(11-12)
-                var errorCode = BitConverter.ToUInt16(response, 11);
-                return errorCode == 0;
+                return BitConverter.ToUInt16(response, 11);
             }
         }
 
         // フォールバック: 旧実装との互換
         var fallbackOffset = Math.Min(11, Math.Max(0, length - 2));
-        var fallbackCode = BitConverter.ToUInt16(response, fallbackOffset);
-        return fallbackCode == 0;
+        return BitConverter.ToUInt16(response, fallbackOffset);
     }
 
     private byte[] ExtractDataFromResponse(byte[] response, int length, int dataSize)

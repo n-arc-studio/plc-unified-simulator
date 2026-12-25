@@ -490,6 +490,105 @@ public class IntegrationTests : TestBase
         }
     }
 
+    [Fact]
+    public async Task MitsubishiMCProtocol_ReadWithResultAsync_Should_Surface_Plc_ErrorCode()
+    {
+        // Arrange - PLC がエラーコードを返す応答に対し、クライアント API がそれを取得できることを検証 (#22)
+        var listener = new TcpListener(System.Net.IPAddress.Loopback, 9076);
+        listener.Start();
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var server = await listener.AcceptTcpClientAsync();
+            using var serverStream = server.GetStream();
+            await ReadBytesExactlyAsync(serverStream, 21); // クライアントの要求を受信
+            var response = BuildBinaryErrorResponse(0xC059); // データ長異常
+            await serverStream.WriteAsync(response);
+        });
+
+        var protocol = new MitsubishiMCProtocol();
+        var connectResult = await protocol.ConnectAsync("127.0.0.1", 9076);
+        connectResult.Should().BeTrue();
+
+        try
+        {
+            // Act
+            var result = await protocol.ReadWithResultAsync(new PLCAddress("D", 100, 1));
+
+            // Assert - PLC が返したエラーコードと呼び出し側が取得できる
+            result.Success.Should().BeFalse("PLC がエラーを返したため失敗するはず");
+            result.ErrorCode.Should().Be(0xC059, "シミュレータが返したデータ長異常のコードが取得できるはず");
+            result.ErrorMessage.Should().Be("データ長異常");
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await serverTask;
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task MitsubishiMCProtocol_ReadWithResultAsync_Should_Return_Success_With_Data()
+    {
+        // Arrange - 正常往復では Success=true / ErrorCode=0 / データが返ることを検証 (#22)
+        using var simulator = new MitsubishiMCSimulator();
+        await simulator.StartUdpAsync(9077);
+
+        var protocol = new MitsubishiMCProtocol();
+        var connectResult = await protocol.ConnectUdpAsync("127.0.0.1", 9077);
+        connectResult.Should().BeTrue();
+
+        var address = new PLCAddress("D", 400, 1);
+        var testValue = BitConverter.GetBytes((short)5678);
+
+        try
+        {
+            // Act
+            var writeResult = await protocol.WriteWithResultAsync(address, testValue);
+            await Task.Delay(50);
+            var readResult = await protocol.ReadWithResultAsync(address);
+
+            // Assert
+            writeResult.Success.Should().BeTrue();
+            writeResult.ErrorCode.Should().Be(0);
+            readResult.Success.Should().BeTrue();
+            readResult.ErrorCode.Should().Be(0);
+            readResult.Data.Should().BeEquivalentTo(testValue);
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public void PLCErrorCode_Should_Map_Known_Error_Codes()
+    {
+        // 主要エラーコードの日本語メッセージ対応表を検証 (#22)
+        PLCErrorCode.GetMessage(0x0000).Should().Be("正常");
+        PLCErrorCode.GetMessage(0xC058).Should().Be("指定デバイスなし");
+        PLCErrorCode.GetMessage(0xC059).Should().Be("データ長異常");
+        PLCErrorCode.GetMessage(0xC05C).Should().Be("コマンド異常");
+        PLCErrorCode.GetMessage(0xC050).Should().Be("フレーム異常");
+        PLCErrorCode.GetMessage(0xC070).Should().Be("その他エラー");
+        PLCErrorCode.GetMessage(0xABCD).Should().Be("エラーコード 0xABCD", "既知外のコードは 16 進表記で返す");
+    }
+
+    private static byte[] BuildBinaryErrorResponse(ushort errorCode)
+    {
+        var frame = new List<byte>();
+        frame.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
+        frame.Add(0x00); // 応答元ネットワーク番号
+        frame.Add(0xFF); // 応答元局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
+        frame.Add(0x00); // 応答元マルチドロップ局番号
+        frame.AddRange(BitConverter.GetBytes((ushort)2)); // 応答データ長（エラーコードのみ）
+        frame.AddRange(BitConverter.GetBytes(errorCode)); // エラーコード
+        return frame.ToArray();
+    }
+
     private static byte[] BuildBinaryReadRequest(byte deviceCode, int address, ushort count)
     {
         var frame = new List<byte>();

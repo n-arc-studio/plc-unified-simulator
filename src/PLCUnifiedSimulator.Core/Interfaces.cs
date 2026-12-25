@@ -47,8 +47,16 @@ public interface IPLCProtocol
     /// </summary>
     Task<bool> WriteAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default);
 
+    /// <summary>    /// PLC からデータを読み取り、成功可否・データ・PLC から返されたエラーコードを含む結果を返します (#22)。
+    /// </summary>
+    Task<PLCReadResult> ReadWithResultAsync(PLCAddress address, CancellationToken cancellationToken = default);
+
     /// <summary>
-    /// 複数のデバイスからデータを読み取ります
+    /// PLC にデータを書き込み、成功可否・PLC から返されたエラーコードを含む結果を返します (#22)。
+    /// </summary>
+    Task<PLCWriteResult> WriteWithResultAsync(PLCAddress address, byte[] data, CancellationToken cancellationToken = default);
+
+    /// <summary>    /// 複数のデバイスからデータを読み取ります
     /// </summary>
     Task<IEnumerable<PLCData>> ReadMultipleAsync(IEnumerable<PLCAddress> addresses, CancellationToken cancellationToken = default);
 
