@@ -33,6 +33,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Hosting が ASP.NET Core 共有フレームワークに依存するため、テストホストの
+         runtimeconfig にも含める (#29)。無いと testhost.exe が起動に失敗する。 -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />
@@ -43,6 +49,8 @@
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.OpcUa\PLCUnifiedSimulator.OpcUa.csproj" />
     <!-- 非対話 CLI クライアント (CliClient) の統合テスト用参照 (#32)。 -->
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Console\PLCUnifiedSimulator.Console.csproj" />
+    <!-- ヘッドレス運用基盤（設定ファイル + REST API）の統合テスト用参照 (#29)。 -->
+    <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Hosting\PLCUnifiedSimulator.Hosting.csproj" />
     <!-- GUI 層（MainWindowViewModel / ResponsiveConverter）のテスト用参照 (#15)。
          GUI は net8.0・Avalonia 11.1.0 で、ランタイム不要な ViewModel/Converter を直接検証する。 -->
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.GUI.Avalonia\PLCUnifiedSimulator.GUI.Avalonia.csproj" />

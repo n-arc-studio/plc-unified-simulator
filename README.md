@@ -37,6 +37,7 @@ PLCUnifiedSimulator/
 │   ├── PLCUnifiedSimulator.Protocols.Modbus/      # Modbus TCP
 │   ├── PLCUnifiedSimulator.Protocols.Keyence/     # キーエンスKV SLMP
 │   ├── PLCUnifiedSimulator.Simulators/     # シミュレータ実装
+│   ├── PLCUnifiedSimulator.Hosting/        # ヘッドレス運用基盤（設定ファイル + REST API）
 │   ├── PLCUnifiedSimulator.OpcUa/          # OPC UA サーバ（デバイス公開）
 │   ├── PLCUnifiedSimulator.OpcUaServer/    # OPC UA サーバ起動ホスト（Docker 用）
 │   ├── PLCUnifiedSimulator.Console/        # コンソールアプリケーション
@@ -121,6 +122,58 @@ dotnet run --project src/PLCUnifiedSimulator.Console -- omron
 # カスタムポート指定
 dotnet run --project src/PLCUnifiedSimulator.Console -- omron --port 9601
 ```
+
+##### ヘッドレス運用（設定ファイル + REST API）
+
+GUI 無しで複数シミュレータを同時起動し、REST API で遠隔制御できます（CI・Docker・スクリプト向け）。
+設定ファイル（例: `examples/simulator.json`）を `--config` で指定して起動します。
+
+```bash
+dotnet run --project src/PLCUnifiedSimulator.Console -- --config examples/simulator.json
+```
+
+`simulator.json` の例:
+
+```json
+{
+  "simulators": [
+    { "protocol": "mitsubishi", "series": "QJ71E71_Binary_Station1", "tcp": 5000, "udp": 5000 },
+    { "protocol": "omron", "tcp": 9600, "udp": 9600 },
+    { "protocol": "modbus", "tcp": 502 },
+    { "protocol": "keyence", "tcp": 5001 }
+  ],
+  "api": { "enabled": true, "port": 8080 },
+  "logging": { "level": "Information" }
+}
+```
+
+起動すると、指定した全シミュレータがリッスン開始し、REST API（ASP.NET Core Minimal API）が公開されます。
+
+**REST API エンドポイント**
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| GET | `/api/simulators` | 起動中のシミュレータ一覧 |
+| POST | `/api/simulators` | シミュレータ起動（設定 JSON をボディに渡す） |
+| DELETE | `/api/simulators/{id}` | シミュレータ停止 |
+| GET | `/api/devices/{id}/{type}/{address}` | デバイス値読み取り（`?size=` で語数指定可） |
+| PUT | `/api/devices/{id}/{type}/{address}` | デバイス値設定（`word` / `bit` / `bytes` のいずれか） |
+| GET | `/api/scenarios` | 適用中シナリオ一覧 |
+| POST | `/api/scenarios` | シナリオ読込・適用（`simulatorId` と `path`） |
+
+```bash
+# 起動中のシミュレータ一覧
+curl http://localhost:8080/api/simulators
+
+# D0 に 1234 を書き込み
+curl -X PUT http://localhost:8080/api/devices/mitsubishi-0/D/0 \
+  -H "Content-Type: application/json" -d '{"word": 1234}'
+
+# D0 を読み取り
+curl http://localhost:8080/api/devices/mitsubishi-0/D/0
+```
+
+設定ロジックは `PLCUnifiedSimulator.Hosting` パッケージに集約されており、Console / GUI 双方から参照されます。
 
 ##### 使用可能なPLCシリーズ
 - `QJ71E71_Binary_Station1` - MELSEC-Q/L/iQ-Rシリーズ アクセス局1 (バイナリ)
@@ -535,10 +588,10 @@ dotnet test --collect:"XPlat Code Coverage"
 - ✅ **非同期API拡張**: ConnectUdpAsync、StartUdpAsync、StartBothAsyncメソッド
 - ✅ **パフォーマンス向上**: 並行処理とメモリ効率の最適化
 
-### ロードマップ（いずれも未着手）
+### ロードマップ
 - ⏳ WebSocket通信サポート
-- ⏳ REST APIインターフェース
-- ⏳ 設定ファイルによる動的構成
+- ✅ **REST APIインターフェース**（ASP.NET Core Minimal API、`PLCUnifiedSimulator.Hosting`）
+- ✅ **設定ファイルによる動的構成**（`simulator.json` + `--config`）
 - ⏳ ログ記録・モニタリング機能強化
 - ⏳ GUIテーマ設定・カスタマイゼーション
 

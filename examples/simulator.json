@@ -1,0 +1,30 @@
+{
+  "simulators": [
+    {
+      "protocol": "mitsubishi",
+      "series": "QJ71E71_Binary_Station1",
+      "tcp": 5000,
+      "udp": 5000
+    },
+    {
+      "protocol": "omron",
+      "tcp": 9600,
+      "udp": 9600
+    },
+    {
+      "protocol": "modbus",
+      "tcp": 502
+    },
+    {
+      "protocol": "keyence",
+      "tcp": 5001
+    }
+  ],
+  "api": {
+    "enabled": true,
+    "port": 8080
+  },
+  "logging": {
+    "level": "Information"
+  }
+}

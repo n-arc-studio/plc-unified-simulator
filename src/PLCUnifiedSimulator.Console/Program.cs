@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using PLCUnifiedSimulator.Console;
+using PLCUnifiedSimulator.Hosting;
 
 namespace PLCUnifiedSimulator.Console;
 
@@ -18,6 +19,13 @@ class Program
         {
             ShowUsage();
             return 0;
+        }
+
+        // --config <path>: 設定ファイルから複数シミュレータ + REST API をヘッドレス起動 (#29)。
+        var configPath = GetOptionValue(args, "--config");
+        if (configPath is not null)
+        {
+            return await RunHeadlessAsync(configPath, serviceProvider);
         }
 
         // コマンド解析
@@ -194,6 +202,7 @@ class Program
         System.Console.WriteLine("SIMULATOR COMMANDS (headless, Ctrl+C to stop):");
         System.Console.WriteLine("  mitsubishi        Start Mitsubishi MC Protocol simulator");
         System.Console.WriteLine("  omron             Start Omron FINS Protocol simulator");
+        System.Console.WriteLine("  --config <path>   Start simulators + REST API from a JSON config file (#29)");
         System.Console.WriteLine("  help, --help, -h  Show this help information");
         System.Console.WriteLine();
         System.Console.WriteLine("CLIENT COMMANDS (against a running simulator):");
@@ -245,6 +254,88 @@ class Program
         System.Console.WriteLine("  PLCUnifiedSimulator.Console read  --protocol mitsubishi --address D100 --json");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console list-devices --protocol mitsubishi --series QJ71E71_Binary_Station1");
         System.Console.WriteLine("  PLCUnifiedSimulator.Console status --protocol omron --port 9600");
+    }
+
+    /// <summary>
+    /// 設定ファイルから複数シミュレータと REST API をヘッドレス起動し、終了シグナルまで待機する (#29)。
+    /// </summary>
+    private static async Task<int> RunHeadlessAsync(string configPath, IServiceProvider serviceProvider)
+    {
+        var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
+
+        HostConfig config;
+        try
+        {
+            config = ConfigLoader.Load(configPath);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "設定ファイルを読み込めません: {Path}", configPath);
+            System.Console.WriteLine($"設定ファイルを読み込めません: {ex.Message}");
+            return 2;
+        }
+
+        var loggerFactory = serviceProvider.GetRequiredService<ILoggerFactory>();
+        using var cts = new CancellationTokenSource();
+        System.Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
+
+        var host = new HeadlessHost(loggerFactory);
+        try
+        {
+            await host.StartAsync(config, cts.Token);
+
+            foreach (var simulator in host.Manager.List())
+            {
+                System.Console.WriteLine(
+                    $"シミュレータ起動中: {simulator.Id} ({simulator.Protocol}) TCP={simulator.Tcp?.ToString() ?? "-"} UDP={simulator.Udp?.ToString() ?? "-"}");
+            }
+
+            if (host.ApiBaseUrl is not null)
+            {
+                System.Console.WriteLine($"REST API: {host.ApiBaseUrl}");
+            }
+
+            // 終了シグナルまで待機する。
+            await Task.Delay(Timeout.Infinite, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // 終了シグナル。
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "ヘッドレス起動中にエラーが発生しました");
+            System.Console.WriteLine($"エラーが発生しました: {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            System.Console.WriteLine("シャットダウンしています...");
+            await host.DisposeAsync();
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// 引数配列から <c>--name value</c> 形式のオプション値を取得する。無ければ null (#29)。
+    /// </summary>
+    private static string? GetOptionValue(string[] args, string name)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == name)
+            {
+                return args[i + 1];
+            }
+        }
+
+        return null;
     }
 
     private static ServiceProvider ConfigureServices()

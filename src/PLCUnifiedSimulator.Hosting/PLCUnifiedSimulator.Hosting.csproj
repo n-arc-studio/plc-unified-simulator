@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>ヘッドレス運用基盤：設定ファイル（simulator.json）の読み込みと REST API（ASP.NET Core Minimal API）を提供 (#29)。</Description>
+    <PackageTags>plc;simulator;rest-api;headless;minimal-api</PackageTags>
+  </PropertyGroup>
+
+  <!-- Minimal API / Kestrel を使うため ASP.NET Core 共有フレームワークを参照 (#29)。 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
+    <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
+    <ProjectReference Include="..\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
+  </ItemGroup>
+
+</Project>

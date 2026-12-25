@@ -19,6 +19,8 @@
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Mitsubishi\PLCUnifiedSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
+    <!-- ヘッドレス運用基盤（設定ファイル起動 + REST API）(#29)。 -->
+    <ProjectReference Include="..\PLCUnifiedSimulator.Hosting\PLCUnifiedSimulator.Hosting.csproj" />
   </ItemGroup>
 
 </Project>
