@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using PLCUnifiedSimulator.GUI.Avalonia.ViewModels;
@@ -12,15 +13,27 @@ public class ViewLocator : IDataTemplate
         if (data is null)
             return new TextBlock { Text = "Data is null" };
 
-        var name = data.GetType().FullName!.Replace("ViewModel", "View");
-        var type = Type.GetType(name);
+        var viewModelType = data.GetType();
 
-        if (type != null)
+        // 規約: XxxViewModel → XxxView または Xxx。同一アセンブリの Views 名前空間から検索する (#42)。
+        // 本プロジェクトは MainWindowViewModel に対するビュー名が MainWindow（View サフィックスなし）であり、
+        // FullName の "ViewModel"→"View" 文字列置換では解決できなかったため、名前空間ベースで解決する。
+        var baseName = viewModelType.Name.EndsWith("ViewModel", StringComparison.Ordinal)
+            ? viewModelType.Name.Substring(0, viewModelType.Name.Length - "ViewModel".Length)
+            : viewModelType.Name;
+
+        var viewType = viewModelType.Assembly.GetTypes()
+            .FirstOrDefault(t => typeof(Control).IsAssignableFrom(t)
+                && t.Namespace != null
+                && t.Namespace.EndsWith(".Views", StringComparison.Ordinal)
+                && (t.Name == baseName || t.Name == baseName + "View"));
+
+        if (viewType != null)
         {
-            return (Control)Activator.CreateInstance(type)!;
+            return (Control)Activator.CreateInstance(viewType)!;
         }
 
-        return new TextBlock { Text = "Not Found: " + name };
+        return new TextBlock { Text = "Not Found: " + baseName };
     }
 
     public bool Match(object? data)
