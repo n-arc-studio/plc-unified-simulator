@@ -17,6 +17,9 @@ namespace PLCUnifiedSimulator.Simulators;
 public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDisposable
 {
     protected readonly ConcurrentDictionary<string, byte[]> _deviceMemory = new();
+    private readonly ConcurrentDictionary<string, IDeviceBehavior> _behaviors = new();
+    private CancellationTokenSource? _tickCancellationTokenSource;
+    private Task? _tickTask;
     protected TcpListener? _tcpListener;
     protected UdpClient? _udpListener;
     protected bool _isRunning = false;
@@ -51,6 +54,17 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
     /// UDP シミュレータが実際にバインドしたポート番号。port 0 指定で獲得したエフェメラルポートを参照できる (#26)。未起動時は 0。
     /// </summary>
     public int UdpPort { get; protected set; }
+
+    /// <summary>
+    /// タイマ・カウンタの自動動作を有効にするか (#27)。
+    /// false にすると従来どおり静的メモリのみ（コイルを書いても現在値・接点は変化しない）。
+    /// </summary>
+    public bool AutoActionEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 自動動作の分解能（ミリ秒）(#27)。既定 10ms。
+    /// </summary>
+    public int TimerResolutionMs { get; set; } = 10;
 
     /// <summary>
     /// PLCSimulatorBaseクラスの新しいインスタンスを初期化します
@@ -90,6 +104,9 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
             // クライアント接続を待機
             _ = Task.Run(async () => await AcceptClientsAsync(_cancellationTokenSource.Token), cancellationToken);
             _isTcpRunning = true;
+
+            // デバイス挙動（タイマ・カウンタ）のティックループを開始 (#27)
+            StartBehaviorTickLoop();
         }
         catch (Exception ex)
         {
@@ -126,6 +143,9 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
 
             // UDP クライアント接続を待機
             _ = Task.Run(async () => await AcceptUdpClientsAsync(_cancellationTokenSource.Token), cancellationToken);
+
+            // デバイス挙動のティックループを開始 (#27)
+            StartBehaviorTickLoop();
         }
         catch (Exception ex)
         {
@@ -170,6 +190,9 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
             _udpListener?.Close();
         }
 
+        // デバイス挙動のティックループを停止 (#27)
+        StopBehaviorTickLoop();
+
         _logger.LogInformation("{ProtocolName} シミュレータが停止されました", Protocol.ProtocolName);
         await Task.CompletedTask;
     }
@@ -190,6 +213,12 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
         var key = $"{address.DeviceType}{address.Address}";
         _deviceMemory[key] = value;
         _logger.LogInformation("デバイス {DeviceKey} に値 {Value} を設定しました", key, BitConverter.ToString(value));
+
+        // 挙動デバイス（コイル TC/CC）への書き込みを挙動へディスパッチ (#27)
+        if (AutoActionEnabled)
+        {
+            DispatchDeviceBehavior(address, value);
+        }
     }
 
     /// <summary>
@@ -270,6 +299,108 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
         }
 
         return scenario;
+    }
+
+    /// <summary>
+    /// タイマの設定値を明示的に指定します (#27)。未指定時はコイル ON 時点の TN 値が設定値になります。
+    /// </summary>
+    public void SetTimerPreset(int number, int preset)
+    {
+        var behavior = (TimerBehavior)_behaviors.GetOrAdd($"TC{number}", _ => new TimerBehavior(number));
+        behavior.SetPreset(preset);
+    }
+
+    /// <summary>
+    /// カウンタの設定値を指定します (#27)。
+    /// </summary>
+    public void SetCounterPreset(int number, int preset)
+    {
+        var behavior = (CounterBehavior)_behaviors.GetOrAdd($"CC{number}", _ => new CounterBehavior(number));
+        behavior.SetPreset(preset);
+    }
+
+    /// <summary>
+    /// 全デバイス挙動の OnTick を 1 回進めます (#27)。テストや手動駆動用。
+    /// 自動動作が無効な場合は何もしません。
+    /// </summary>
+    public void TickOnce()
+    {
+        if (!AutoActionEnabled)
+        {
+            return;
+        }
+
+        TickBehaviorsCore(Resolution);
+    }
+
+    private TimeSpan Resolution => TimeSpan.FromMilliseconds(TimerResolutionMs > 0 ? TimerResolutionMs : 10);
+
+    private void DispatchDeviceBehavior(PLCAddress address, byte[] value)
+    {
+        switch (address.DeviceType)
+        {
+            case "TC":
+                ((TimerBehavior)_behaviors.GetOrAdd($"TC{address.Address}", _ => new TimerBehavior(address.Address)))
+                    .OnWrite(this, address, value);
+                break;
+            case "CC":
+                ((CounterBehavior)_behaviors.GetOrAdd($"CC{address.Address}", _ => new CounterBehavior(address.Address)))
+                    .OnWrite(this, address, value);
+                break;
+        }
+    }
+
+    private void TickBehaviorsCore(TimeSpan elapsed)
+    {
+        foreach (var behavior in _behaviors.Values)
+        {
+            try
+            {
+                behavior.OnTick(this, elapsed);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "デバイス挙動の OnTick でエラーが発生しました");
+            }
+        }
+    }
+
+    private void StartBehaviorTickLoop()
+    {
+        if (!AutoActionEnabled || _tickTask != null)
+        {
+            return;
+        }
+
+        _tickCancellationTokenSource = new CancellationTokenSource();
+        var token = _tickCancellationTokenSource.Token;
+        _tickTask = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(Resolution);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                {
+                    TickBehaviorsCore(Resolution);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 正常停止
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "デバイス挙動のティックループが異常終了しました");
+            }
+        }, token);
+    }
+
+    private void StopBehaviorTickLoop()
+    {
+        _tickCancellationTokenSource?.Cancel();
+        _tickCancellationTokenSource?.Dispose();
+        _tickCancellationTokenSource = null;
+        _tickTask = null;
     }
 
     /// <summary>
