@@ -6,13 +6,15 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![API Docs](https://img.shields.io/badge/API%20Docs-GitHub%20Pages-blue)](https://n-arc-studio.github.io/plc-unified-simulator/)
 
-C#で開発されたPLCシミュレータ。三菱Q・iQシリーズ（MCプロトコル）とオムロンFINS（FINSプロトコル）に対応した統合シミュレーション環境を提供します。
+C#で開発されたPLCシミュレータ。三菱Q・iQシリーズ（MCプロトコル）、オムロンFINS（FINSプロトコル）、Modbus TCP、キーエンスKV（SLMP）に対応した統合シミュレーション環境を提供します。
 
 ## 機能
 
 ### サポートプロトコル
 - **三菱MCプロトコル**: Q・iQシリーズPLC対応
 - **オムロンFINSプロトコル**: CPシリーズ、CJシリーズ等対応
+- **Modbus TCP**: コイル / ディスクリート入力 / holding / input レジスタ対応
+- **キーエンスKV SLMP**: R / X / Y / DM / TM / CM デバイス対応（MC 3E バイナリフレーム）
 
 ### 主要機能
 - PLCデバイスの読み取り（Read）
@@ -31,6 +33,8 @@ PLCUnifiedSimulator/
 │   ├── PLCUnifiedSimulator.Core/           # コアライブラリ
 │   ├── PLCUnifiedSimulator.Protocols.Mitsubishi/  # 三菱MCプロトコル
 │   ├── PLCUnifiedSimulator.Protocols.Omron/       # オムロンFINSプロトコル
+│   ├── PLCUnifiedSimulator.Protocols.Modbus/      # Modbus TCP
+│   ├── PLCUnifiedSimulator.Protocols.Keyence/     # キーエンスKV SLMP
 │   ├── PLCUnifiedSimulator.Simulators/     # シミュレータ実装
 │   ├── PLCUnifiedSimulator.Console/        # コンソールアプリケーション
 │   └── PLCUnifiedSimulator.GUI.Avalonia/   # クロスプラットフォーム GUI
