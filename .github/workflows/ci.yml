@@ -3,7 +3,7 @@
 #   push / PR  : ビルド + 自動テスト（カバレッジ）+ フォーマット検査
 #   master push: 上記に加えて DocFX ドキュメントを GitHub Pages へ公開
 #   v* タグ    : テスト通過後、以下を自動公開
-#                - GitHub Release : GUI + Console の MSI / tar.gz
+#                - GitHub Release : Console の MSI / tar.gz
 #                - GHCR           : OPC UA サーバの Docker イメージ
 #                - NuGet.org      : ライブラリパッケージ（NUGET_API_KEY 設定時のみ）
 #
@@ -20,7 +20,7 @@ on:
     branches: [ master, main ]
 
 env:
-  # 全プロジェクト（GUI 含む）が net8.0 ターゲットのため .NET 8 LTS に統一
+  # 全プロジェクトが net8.0 ターゲットのため .NET 8 LTS に統一
   DOTNET_VERSION: '8.0.x'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -94,6 +94,42 @@ jobs:
         run: dotnet format PLCUnifiedSimulator.sln --verify-no-changes --no-restore
 
   # ────────────────────────────────────────────────────────
+  # フロントエンド（React / Vite）
+  #   SPA の lint と型チェック込みのビルドを検証し、dist を成果物として残す
+  #   （Web ホストはビルド時に frontend/dist を wwwroot へ取り込む）
+  # ────────────────────────────────────────────────────────
+  frontend:
+    name: Frontend build & lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Lint (oxlint)
+        run: npm run lint
+        working-directory: frontend
+
+      - name: Build (tsc + vite)
+        run: npm run build
+        working-directory: frontend
+
+      - name: Upload SPA dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: spa-dist
+          path: frontend/dist
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────
   # DocFX ドキュメント
   #   ブランチの push / PR : ビルド検証のみ
   #   master の push       : GitHub Pages へ公開
@@ -146,13 +182,13 @@ jobs:
 
   # ────────────────────────────────────────────────────────
   # リリース成果物のビルド（v* タグでのみ実行）
-  #   GUI + Console を同一フォルダへ self-contained publish し、
+  #   Console と Web ホスト（SPA 込み）を publish/app へ self-contained publish し、
   #   Windows は MSI インストーラ、Linux / macOS は tar.gz に固める
   # ────────────────────────────────────────────────────────
   package:
     name: Package (${{ matrix.rid }})
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, frontend]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -178,10 +214,19 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Publish GUI + Console (self-contained)
+      - name: Download SPA dist
+        uses: actions/download-artifact@v4
+        with:
+          name: spa-dist
+          path: frontend/dist
+
+      - name: Publish Console (self-contained)
         run: |
-          dotnet publish src/PLCUnifiedSimulator.GUI.Avalonia/PLCUnifiedSimulator.GUI.Avalonia.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
           dotnet publish src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+
+      - name: Publish Web host (self-contained, SPA 込み)
+        run: |
+          dotnet publish src/PLCUnifiedSimulator.Web/PLCUnifiedSimulator.Web.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
 
       - name: Build MSI
         if: matrix.rid == 'win-x64'

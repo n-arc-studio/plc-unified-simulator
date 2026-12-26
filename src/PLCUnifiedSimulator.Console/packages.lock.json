@@ -130,7 +130,9 @@
         "type": "Project",
         "dependencies": {
           "PLCUnifiedSimulator.Core": "[1.0.0, )",
+          "PLCUnifiedSimulator.Protocols.Keyence": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Mitsubishi": "[1.0.0, )",
+          "PLCUnifiedSimulator.Protocols.Omron": "[1.0.0, )",
           "PLCUnifiedSimulator.Simulators": "[1.0.0, )"
         }
       },

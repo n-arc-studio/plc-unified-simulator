@@ -29,6 +29,9 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
     protected readonly object _lockObject = new();
     protected readonly ILogger _logger;
     private bool _disposed = false;
+    private int _activeConnections;
+    private long _readOps;
+    private long _writeOps;
 
     /// <summary>
     /// 使用するPLC通信プロトコルを取得します
@@ -54,6 +57,21 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
     /// UDP シミュレータが実際にバインドしたポート番号。port 0 指定で獲得したエフェメラルポートを参照できる (#26)。未起動時は 0。
     /// </summary>
     public int UdpPort { get; protected set; }
+
+    /// <summary>
+    /// 現在接続中の TCP クライアント数 (#33)。GUI の接続数表示に使用する。
+    /// </summary>
+    public int ActiveConnections => Volatile.Read(ref _activeConnections);
+
+    /// <summary>
+    /// 起動からのデバイス読み取り回数 (#33)。スループット算出に使用する。
+    /// </summary>
+    public long ReadOperations => Interlocked.Read(ref _readOps);
+
+    /// <summary>
+    /// 起動からのデバイス書き込み回数 (#33)。スループット算出に使用する。
+    /// </summary>
+    public long WriteOperations => Interlocked.Read(ref _writeOps);
 
     /// <summary>
     /// タイマ・カウンタの自動動作を有効にするか (#27)。
@@ -210,6 +228,8 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
             throw new ArgumentNullException(nameof(value), "デバイス値にnullは設定できません");
         }
 
+        Interlocked.Increment(ref _writeOps);
+
         var key = $"{address.DeviceType}{address.Address}";
         _deviceMemory[key] = value;
         _logger.LogInformation("デバイス {DeviceKey} に値 {Value} を設定しました", key, BitConverter.ToString(value));
@@ -228,6 +248,8 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
     /// <returns>デバイス値のバイナリデータ。値が存在しない場合はnull</returns>
     public virtual byte[]? GetDeviceValue(PLCAddress address)
     {
+        Interlocked.Increment(ref _readOps);
+
         var key = $"{address.DeviceType}{address.Address}";
         if (_deviceMemory.TryGetValue(key, out var value))
         {
@@ -429,7 +451,8 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
             {
                 var tcpClient = await _tcpListener.AcceptTcpClientAsync();
                 var remoteEndPoint = tcpClient.Client.RemoteEndPoint;
-                _logger.LogInformation("TCPクライアント {RemoteEndPoint} が接続されました", remoteEndPoint);
+                Interlocked.Increment(ref _activeConnections);
+                _logger.LogInformation("TCPクライアント {RemoteEndPoint} が接続されました（接続中: {Active}）", remoteEndPoint, ActiveConnections);
 
                 // 各クライアントを独立したタスクで処理
                 _ = Task.Run(async () =>
@@ -445,7 +468,8 @@ public abstract class PLCSimulatorBase : IPLCSimulator, IDisposable, IAsyncDispo
                     finally
                     {
                         tcpClient?.Close();
-                        _logger.LogInformation("TCPクライアント {RemoteEndPoint} が切断されました", remoteEndPoint);
+                        var remaining = Interlocked.Decrement(ref _activeConnections);
+                        _logger.LogInformation("TCPクライアント {RemoteEndPoint} が切断されました（接続中: {Active}）", remoteEndPoint, remaining);
                     }
                 }, cancellationToken);
             }

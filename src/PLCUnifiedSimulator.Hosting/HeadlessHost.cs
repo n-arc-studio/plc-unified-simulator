@@ -63,62 +63,6 @@ public sealed class HeadlessHost : IAsyncDisposable
         await Manager.DisposeAsync();
     }
 
-    private async Task StartSimulatorsAsync(HostConfig config, CancellationToken cancellationToken)
-    {
-        SimulationScenario? topLevelScenario = null;
-        var topLevelLoaded = false;
-        var topLevelApplied = false;
-
-        foreach (var simulatorConfig in config.Simulators)
-        {
-            // 個別指定が無く、全体共通シナリオがあり、プロトコルが一致する最初のシミュレータに適用。
-            if (string.IsNullOrWhiteSpace(simulatorConfig.Scenario)
-                && !string.IsNullOrWhiteSpace(config.Scenario)
-                && !topLevelApplied)
-            {
-                topLevelScenario ??= TryLoadScenario(config.Scenario!, out topLevelLoaded);
-
-                if (topLevelScenario is not null
-                    && ProtocolMatches(topLevelScenario.Protocol, simulatorConfig.Protocol))
-                {
-                    simulatorConfig.Scenario = config.Scenario;
-                    topLevelApplied = true;
-                }
-                else if (topLevelLoaded && topLevelScenario is null)
-                {
-                    _logger.LogWarning("全体共通シナリオを読み込めません: {Path}", config.Scenario);
-                }
-            }
-
-            await Manager.StartAsync(simulatorConfig, cancellationToken);
-        }
-    }
-
-    private SimulationScenario? TryLoadScenario(string path, out bool loaded)
-    {
-        loaded = true;
-        try
-        {
-            return ScenarioIO.LoadScenario(path);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "シナリオを読み込めません: {Path}", path);
-            return null;
-        }
-    }
-
-    private static bool ProtocolMatches(string scenarioProtocol, string simulatorProtocol)
-    {
-        if (string.IsNullOrWhiteSpace(scenarioProtocol))
-        {
-            // シナリオにプロトコル指定が無ければ適用対象とみなす。
-            return true;
-        }
-
-        return string.Equals(
-            SimulatorFactory.Normalize(scenarioProtocol),
-            SimulatorFactory.Normalize(simulatorProtocol),
-            StringComparison.OrdinalIgnoreCase);
-    }
+    private async Task StartSimulatorsAsync(HostConfig config, CancellationToken cancellationToken) =>
+        await Manager.StartFromConfigAsync(config, cancellationToken).ConfigureAwait(false);
 }

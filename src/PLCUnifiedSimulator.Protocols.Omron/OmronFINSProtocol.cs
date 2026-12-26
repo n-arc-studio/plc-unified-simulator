@@ -471,33 +471,9 @@ public class OmronFINSProtocol : PLCProtocolBase
 
     private (byte Code, string Name) GetMemoryAreaCode(string deviceType)
     {
-        return deviceType.ToUpper() switch
-        {
-            "IO" => (0xb0, "入出力リレー(チャネルI/O)"),
-            "WR" => (0xb1, "内部補助リレー"),
-            "HR" => (0xb2, "保持リレー"),
-            "AR" => (0xb3, "補助記憶リレー"),
-            "TS" => (0x09, "タイマアップフラグ"),
-            "CS" => (0x09, "カウンタアップフラグ"),
-            "TN" => (0x89, "タイマ現在値"),
-            "CN" => (0x89, "カウンタ現在値"),
-            "DM" => (0x82, "データメモリ"),
-            "EM" => (0x98, "拡張メモリ(カレント)"),
-            "EB" => (0xa0, "拡張メモリ(バンク指定)"),
-            "TKB" => (0x06, "タスクフラグ(ビット)"),
-            "TKS" => (0x46, "タスクフラグ(ステータス)"),
-            "IR" => (0xdc, "インデックスレジスタ"),
-            "DR" => (0xbc, "データレジスタ"),
-            // 後方互換性のため
-            "D" => (0x82, "DM領域"),
-            "C" => (0x89, "CIO領域"),
-            "W" => (0x31, "WR領域"),
-            "H" => (0x32, "HR領域"),
-            "A" => (0x33, "AR領域"),
-            "T" => (0x09, "タイマ"),
-            "CT" => (0x09, "カウンタ"),
-            _ => (0x82, "不明")
-        };
+        return OmronDeviceCatalog.TryGet(deviceType, out var area)
+            ? (area.Code, area.Name)
+            : ((byte)0x82, "不明");
     }
 
     // --- UDP 専用フレーム組み立て ---

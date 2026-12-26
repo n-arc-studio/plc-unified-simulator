@@ -8,6 +8,7 @@
           "files": [
             "PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj",
             "PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj",
+            "PLCUnifiedSimulator.Hosting/PLCUnifiedSimulator.Hosting.csproj",
             "PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj",
             "PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj",
             "PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj"

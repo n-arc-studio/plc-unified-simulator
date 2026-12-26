@@ -20,3 +20,9 @@ api/
 coverage/
 *.yml
 *.yaml
+
+# フロントエンド (React + Vite)
+node_modules/
+frontend/dist/
+# SPA を .NET ホストへ取り込むコピー先 (frontend/dist から生成)
+src/PLCUnifiedSimulator.Web/wwwroot/

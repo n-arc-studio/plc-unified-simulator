@@ -11,6 +11,9 @@
   <ItemGroup>
     <!-- OPC UA Core 1.5.378.210 が Microsoft.Extensions.Logging >= 10.0.16 を要求するため、
          テストプロジェクトの Microsoft.Extensions.* を 10.0.16 に統一 (#47)。 -->
+    <!-- REST API の統合テストを実ポートへバインドせずインメモリで実行するため、
+         ASP.NET Core TestHost を使用 (#33)。ランタイム (8.0.34) と同一バージョンに固定。 -->
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.34" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
@@ -51,9 +54,6 @@
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Console\PLCUnifiedSimulator.Console.csproj" />
     <!-- ヘッドレス運用基盤（設定ファイル + REST API）の統合テスト用参照 (#29)。 -->
     <ProjectReference Include="..\..\src\PLCUnifiedSimulator.Hosting\PLCUnifiedSimulator.Hosting.csproj" />
-    <!-- GUI 層（MainWindowViewModel / ResponsiveConverter）のテスト用参照 (#15)。
-         GUI は net8.0・Avalonia 11.1.0 で、ランタイム不要な ViewModel/Converter を直接検証する。 -->
-    <ProjectReference Include="..\..\src\PLCUnifiedSimulator.GUI.Avalonia\PLCUnifiedSimulator.GUI.Avalonia.csproj" />
   </ItemGroup>
 
 </Project>

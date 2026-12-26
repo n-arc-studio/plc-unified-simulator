@@ -33,10 +33,10 @@ plc-unified-simulator/
 │   ├── PLCUnifiedSimulator.Protocols.Mitsubishi/ # 三菱 MC Protocol
 │   ├── PLCUnifiedSimulator.Protocols.Omron/      # オムロン FINS Protocol
 │   ├── PLCUnifiedSimulator.Simulators/           # シミュレータ実装
-│   ├── PLCUnifiedSimulator.Console/              # コンソール版（事実上のサンプル）
-│   └── PLCUnifiedSimulator.GUI.Avalonia/         # Avalonia GUI 版
+│   └── PLCUnifiedSimulator.Console/              # コンソール版（事実上のサンプル）
 ├── tests/
 │   └── PLCUnifiedSimulator.Tests/                # xUnit テスト
+├── frontend/                                     # React フロントエンド（Web GUI）
 ├── docs/                                         # DocFX 用ドキュメント
 ├── .github/                                      # ワークフロー / テンプレート
 ├── PLCUnifiedSimulator.sln

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using PLCUnifiedSimulator.Core;
 using PLCUnifiedSimulator.Simulators;
@@ -15,6 +16,9 @@ public sealed class SimulatorManager : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, RunningSimulator> _running = new();
     private readonly ConcurrentDictionary<string, SimulationScenario> _appliedScenarios = new();
+    private readonly object _statsLock = new();
+    private long _lastSampleOps;
+    private DateTime _lastSampleAt = DateTime.UtcNow;
     private int _counter;
 
     /// <summary>
@@ -154,6 +158,142 @@ public sealed class SimulatorManager : IAsyncDisposable
                 kv.Value.Devices.Count))
             .OrderBy(static s => s.SimulatorId, StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>
+    /// ホスト設定に従い、全シミュレータを起動する (#29, #33)。
+    /// 個別のシナリオ指定が無いシミュレータには、プロトコルが一致する最初のものへ
+    /// 全体共通シナリオを適用する。
+    /// </summary>
+    /// <param name="config">ホスト設定</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    public async Task StartFromConfigAsync(HostConfig config, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        SimulationScenario? topLevelScenario = null;
+        var topLevelLoaded = false;
+        var topLevelApplied = false;
+
+        foreach (var simulatorConfig in config.Simulators)
+        {
+            if (string.IsNullOrWhiteSpace(simulatorConfig.Scenario)
+                && !string.IsNullOrWhiteSpace(config.Scenario)
+                && !topLevelApplied)
+            {
+                topLevelScenario ??= TryLoadScenario(config.Scenario!, out topLevelLoaded);
+
+                if (topLevelScenario is not null
+                    && ProtocolMatches(topLevelScenario.Protocol, simulatorConfig.Protocol))
+                {
+                    simulatorConfig.Scenario = config.Scenario;
+                    topLevelApplied = true;
+                }
+                else if (topLevelLoaded && topLevelScenario is null)
+                {
+                    _logger.LogWarning("全体共通シナリオを読み込めません: {Path}", config.Scenario);
+                }
+            }
+
+            await StartAsync(simulatorConfig, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private SimulationScenario? TryLoadScenario(string path, out bool loaded)
+    {
+        loaded = true;
+        try
+        {
+            return ScenarioIO.LoadScenario(path);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "シナリオを読み込めません: {Path}", path);
+            return null;
+        }
+    }
+
+    private static bool ProtocolMatches(string scenarioProtocol, string simulatorProtocol)
+    {
+        if (string.IsNullOrWhiteSpace(scenarioProtocol))
+        {
+            // シナリオにプロトコル指定が無ければ適用対象とみなす。
+            return true;
+        }
+
+        return string.Equals(
+            SimulatorFactory.Normalize(scenarioProtocol),
+            SimulatorFactory.Normalize(simulatorProtocol),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// システム全体の稼働統計を取得する (#33)。
+    /// <paramref name="throughputPerSec"/> は前回呼び出しからの差分を秒速に換算した値のため、
+    /// 一定間隔で呼び出して時系列として利用する。
+    /// </summary>
+    public RuntimeStatsDto Stats()
+    {
+        var infos = _running.Values.Select(static s => s.ToInfo()).ToList();
+        var reads = infos.Sum(static i => i.ReadOperations);
+        var writes = infos.Sum(static i => i.WriteOperations);
+        var total = reads + writes;
+
+        var now = DateTime.UtcNow;
+        double perSec;
+        lock (_statsLock)
+        {
+            var elapsed = (now - _lastSampleAt).TotalSeconds;
+            perSec = elapsed > 0.2 ? Math.Max(0, total - _lastSampleOps) / elapsed : 0d;
+            _lastSampleAt = now;
+            _lastSampleOps = total;
+        }
+
+        return new RuntimeStatsDto(
+            infos.Any(static i => i.Running),
+            infos.Count(static i => i.Running),
+            infos.Count,
+            infos.Sum(static i => i.Connections),
+            reads,
+            writes,
+            Math.Round(perSec, 2),
+            now);
+    }
+
+    /// <summary>
+    /// 指定シミュレータの全デバイス値をスナップショットファイルへ書き出す (#33)。
+    /// </summary>
+    /// <param name="id">シミュレータ ID</param>
+    /// <param name="path">保存先パス。<c>{timestamp}</c> を含める場合は現在時刻へ展開する</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    /// <returns>実際に書き出した絶対パス。シミュレータが見つからない場合は null</returns>
+    /// <exception cref="InvalidOperationException">対象シミュレータがスナップショット非対応の場合</exception>
+    public async Task<string?> SnapshotAsync(string id, string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        if (!_running.TryGetValue(id, out var entry))
+        {
+            return null;
+        }
+
+        if (entry.Simulator is not PLCSimulatorBase simulator)
+        {
+            throw new InvalidOperationException($"シミュレータ {id} はスナップショット保存に対応していません");
+        }
+
+        var resolved = path.Replace(
+            "{timestamp}",
+            DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture),
+            StringComparison.OrdinalIgnoreCase);
+
+        var full = Path.GetFullPath(resolved);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+
+        await simulator.SaveSnapshotAsync(full, $"snapshot-{id}").ConfigureAwait(false);
+        _logger.LogInformation("スナップショットを保存しました: {Id} -> {Path}", id, full);
+
+        return full;
+    }
 
     /// <summary>全シミュレータを停止する。</summary>
     public async ValueTask DisposeAsync()

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>PLCUnifiedSimulator.Web</RootNamespace>
+    <AssemblyName>PLCUnifiedSimulator.Web</AssemblyName>
+    <!-- exe プロジェクトのため NuGet パッケージ化は行わない -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PLCUnifiedSimulator.Core\PLCUnifiedSimulator.Core.csproj" />
+    <ProjectReference Include="..\PLCUnifiedSimulator.Hosting\PLCUnifiedSimulator.Hosting.csproj" />
+    <!-- CLI プロキシがコンソール版のクライアントコマンド実装をインプロセスで再利用する (#33) -->
+    <ProjectReference Include="..\PLCUnifiedSimulator.Console\PLCUnifiedSimulator.Console.csproj" />
+  </ItemGroup>
+
+  <!--
+    React SPA を wwwroot へ取り込む (#33)。
+    `cd frontend && npm run build` 後に本プロジェクトをビルドすると、
+    dotnet run だけで UI と API が同一ポートから配信される。
+    frontend/dist が存在しない場合は何もしない (API 単体ビルドを通すため)。
+  -->
+  <PropertyGroup>
+    <SpaDistDir>$(MSBuildProjectDirectory)\..\..\frontend\dist</SpaDistDir>
+    <SpaWwwrootDir>$(MSBuildProjectDirectory)\wwwroot</SpaWwwrootDir>
+  </PropertyGroup>
+
+  <Target Name="ImportSpaDist" BeforeTargets="Build;ComputeFilesToPublish" Condition="Exists('$(SpaDistDir)\index.html')">
+    <RemoveDir Directories="$(SpaWwwrootDir)" Condition="Exists('$(SpaWwwrootDir)')" />
+    <ItemGroup>
+      <SpaDistFiles Include="$(SpaDistDir)\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SpaDistFiles)"
+          DestinationFiles="@(SpaDistFiles->'$(SpaWwwrootDir)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="SPA を wwwroot へ取り込みました ($(SpaDistDir))" />
+  </Target>
+
+</Project>

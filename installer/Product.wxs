@@ -10,7 +10,7 @@
       -bindpath publish=<ワークスペース>/publish \
       -o release/plc-unified-simulator-<version>-win-x64.msi
 
-  publish/app に GUI と Console の self-contained 出力を揃えておくと、
+  publish/app に Console と Web ホスト（wwwroot 込み）の self-contained 出力を揃えておくと、
   それらがそのまま [Program Files]\PLC Unified Simulator にインストールされる。
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -50,15 +50,21 @@
     </ComponentGroup>
   </Fragment>
 
-  <!-- スタートメニューショートカット（GUI）。
+  <!-- スタートメニューショートカット（Web GUI とコンソールアプリ）。
+       Web GUI は --open 付きで起動し、ホストの起動後に既定ブラウザで UI を開く。
        HKCU のレジストリ値でインストール状態を追跡し、アンインストール時に
        ショートカットフォルダごと削除する。 -->
   <Fragment>
     <ComponentGroup Id="StartMenuShortcuts" Directory="ApplicationProgramsFolder">
       <Component>
-        <Shortcut Id="GuiShortcut"
+        <Shortcut Id="WebGuiShortcut"
                   Name="PLC Unified Simulator"
-                  Target="[INSTALLFOLDER]PLCUnifiedSimulator.GUI.Avalonia.exe"
+                  Target="[INSTALLFOLDER]PLCUnifiedSimulator.Web.exe"
+                  Arguments="--open"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ConsoleShortcut"
+                  Name="PLC Unified Simulator (Console)"
+                  Target="[INSTALLFOLDER]PLCUnifiedSimulator.Console.exe"
                   WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
         <RegistryValue Root="HKCU"

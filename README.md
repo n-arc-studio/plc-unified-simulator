@@ -13,15 +13,16 @@ C# で開発されたマルチプロトコル PLC シミュレータ。三菱 MC
 - **OPC UA サーバ** - シミュレータの全デバイスを標準 OPC UA アドレス空間として公開（`None` / `Basic256Sha256`）
 - **TCP / UDP デュアル通信** - 同一シミュレータで TCP・UDP を並行リッスン可能
 - **ヘッドレス運用** - 設定ファイル + REST API で CI / Docker / スクリプトから制御
-- **クロスプラットフォーム GUI** - Avalonia + Material Design 3.0（Windows / Linux / macOS）
-- **クライアントモード** - GUI 内蔵クライアントで実 PLC やシミュレータに接続・読み書き・監視
-- **422 テスト** - 単体テスト + クライアント↔シミュレータ往復統合テスト
+- **Web GUI** - React + Vite 製のフロントエンド（`frontend/`）。ブラウザで Windows / Linux / macOS から利用
+- **クライアントモード** - フロントエンドのクライアント画面で実 PLC やシミュレータに接続・読み書き・監視
+- **415 テスト** - 単体テスト + REST API / クライアント↔シミュレータ往復統合テスト
 
 ## クイックスタート
 
 ### 前提条件
 
 - [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Node.js（`frontend/` の Web GUI を起動する場合のみ）
 
 ### 起動
 
@@ -32,9 +33,25 @@ cd plc-unified-simulator
 # コンソール版（インタラクティブ）
 dotnet run --project src/PLCUnifiedSimulator.Console
 
-# GUI 版
-dotnet run --project src/PLCUnifiedSimulator.GUI.Avalonia
+# Web GUI（SPA + REST API + SignalR を 1 ポートで配信）
+cd frontend
+npm install
+npm run build          # 成果物が src/PLCUnifiedSimulator.Web/wwwroot に取り込まれる
+cd ..
+dotnet run --project src/PLCUnifiedSimulator.Web
+# → http://localhost:5080/
+
+# 開発モード（Vite :5173 から :5080 の API / SignalR にプロキシ）
+dotnet run --project src/PLCUnifiedSimulator.Web   # 1 つ目のターミナル
+cd frontend && npm run dev                          # 2 つ目のターミナル → http://localhost:5173/
 ```
+
+`--open` を付けると起動完了後に既定のブラウザが自動的に開きます。
+その他のオプション（`--port` / `--bind` / `--config` / `--settings` / `--log-level` / `--no-cli-bridge` / `--path-root` / `--allow-any-path`）と REST API 一覧は [docs/index.md](./docs/index.md) を参照してください。
+
+> v* タグからビルドされる Windows インストーラ（MSI）には Web GUI とコンソール版の両方が同梱され、
+> スタートメニューから「PLC Unified Simulator」（ブラウザ自動で起動）と
+> 「PLC Unified Simulator (Console)」を利用できます。
 
 ### シミュレータ起動（コマンドライン）
 
@@ -158,11 +175,10 @@ await client.DisconnectAsync();
 │   ├── PLCUnifiedSimulator.Hosting/           # ヘッドレス運用基盤（設定 + REST API）
 │   ├── PLCUnifiedSimulator.OpcUa/             # OPC UA サーバ
 │   ├── PLCUnifiedSimulator.OpcUaServer/       # OPC UA 起動ホスト（Docker 用）
-│   ├── PLCUnifiedSimulator.Console/           # コンソールアプリ
-│   └── PLCUnifiedSimulator.GUI.Avalonia/      # GUI アプリ
+│   └── PLCUnifiedSimulator.Console/           # コンソールアプリ
 ├── tests/
-│   ├── PLCUnifiedSimulator.Tests/             # 単体・統合テスト
-│   └── PLCUnifiedSimulator.GUI.Tests/         # GUI ヘッドレステスト
+│   └── PLCUnifiedSimulator.Tests/             # 単体・統合テスト
+├── frontend/                                  # React フロントエンド（Web GUI）
 ├── examples/                                  # 設定ファイル例
 ├── docs/                                      # DocFX ドキュメント
 └── PLCUnifiedSimulator.sln

@@ -13,6 +13,7 @@ internal sealed class RunningSimulator
         Id = id;
         Config = config;
         Simulator = simulator;
+        StartedAt = DateTime.UtcNow;
     }
 
     public string Id { get; }
@@ -21,18 +22,55 @@ internal sealed class RunningSimulator
 
     public IPLCSimulator Simulator { get; }
 
-    public RunningSimulatorInfo ToInfo() =>
-        new(Id, Config.Protocol, Config.Series, Config.Tcp, Config.Udp, Simulator.IsRunning);
+    /// <summary>起動時刻 (UTC)。アップタイム算出に使用する (#33)。</summary>
+    public DateTime StartedAt { get; }
+
+    public RunningSimulatorInfo ToInfo()
+    {
+        // 接続数・操作カウントは PLCSimulatorBase 側で保持している (#33)。
+        var stats = Simulator as PLCUnifiedSimulator.Simulators.PLCSimulatorBase;
+        var uptime = Simulator.IsRunning
+            ? (long)(DateTime.UtcNow - StartedAt).TotalSeconds
+            : 0L;
+
+        return new RunningSimulatorInfo(
+            Id,
+            Config.Protocol,
+            Config.Series,
+            Config.Tcp,
+            Config.Udp,
+            Simulator.IsRunning,
+            uptime,
+            stats?.ActiveConnections ?? 0,
+            stats?.ReadOperations ?? 0L,
+            stats?.WriteOperations ?? 0L);
+    }
 }
 
-/// <summary>起動中シミュレータの一覧用 DTO (#29)。</summary>
+/// <summary>起動中シミュレータの一覧用 DTO (#29)。統計項目は #33 で追加。</summary>
 public sealed record RunningSimulatorInfo(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("protocol")] string Protocol,
     [property: JsonPropertyName("series")] string? Series,
     [property: JsonPropertyName("tcp")] int? Tcp,
     [property: JsonPropertyName("udp")] int? Udp,
-    [property: JsonPropertyName("running")] bool Running);
+    [property: JsonPropertyName("running")] bool Running,
+    [property: JsonPropertyName("uptimeSec")] long UptimeSec = 0,
+    [property: JsonPropertyName("connections")] int Connections = 0,
+    [property: JsonPropertyName("readOperations")] long ReadOperations = 0,
+    [property: JsonPropertyName("writeOperations")] long WriteOperations = 0);
+
+/// <summary>システム全体の稼働統計 DTO (#33)。</summary>
+/// <param name="ThroughputPerSec">直近のサンプリング間隔あたりの平均デバイス操作数/秒。</param>
+public sealed record RuntimeStatsDto(
+    [property: JsonPropertyName("systemOnline")] bool SystemOnline,
+    [property: JsonPropertyName("runningCount")] int RunningCount,
+    [property: JsonPropertyName("totalCount")] int TotalCount,
+    [property: JsonPropertyName("connections")] int Connections,
+    [property: JsonPropertyName("readOperations")] long ReadOperations,
+    [property: JsonPropertyName("writeOperations")] long WriteOperations,
+    [property: JsonPropertyName("throughputPerSec")] double ThroughputPerSec,
+    [property: JsonPropertyName("sampledAt")] DateTime SampledAt);
 
 /// <summary>適用中シナリオの一覧用 DTO (#29)。</summary>
 public sealed record ScenarioInfo(
@@ -125,6 +163,17 @@ public sealed class ScenarioApplyRequest
     public string SimulatorId { get; set; } = string.Empty;
 
     /// <summary>適用するシナリオファイルのパス。</summary>
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = string.Empty;
+}
+
+/// <summary>スナップショット保存要求 DTO (#33)。</summary>
+public sealed class SnapshotRequest
+{
+    /// <summary>
+    /// 保存先パス。<c>{timestamp}</c> を含めると現在時刻（yyyyMMdd-HHmmss）へ展開される。
+    /// 例: <c>out/snapshot-{timestamp}.json</c>
+    /// </summary>
     [JsonPropertyName("path")]
     public string Path { get; set; } = string.Empty;
 }
