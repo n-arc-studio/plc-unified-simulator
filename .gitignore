@@ -14,10 +14,10 @@ packages/
 publish/
 .idea/
 
-# DocFX generated files
-_site/
-api/
-coverage/
+# DocFX generated files (リポジトリ直下のみ。`api/` だと frontend/src/api が消える)
+/_site/
+/api/
+/coverage/
 *.yml
 *.yaml
 
